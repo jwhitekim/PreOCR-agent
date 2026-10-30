@@ -1,0 +1,77 @@
+plan: resize:2,otsu:2,median:1,morph_close:1,deskew:2
+fit:
+  split: train
+  max_photos: 20
+  seed: 0
+  engine_settings:
+    engine: tesseract
+    version: 5.5.3
+    lang: eng
+    config: --psm 7
+    cmd: /home/prml/workspace/agent-framework/ocr-agent/.tools/tesseract/bin/tesseract
+  rule: coordinate descent on corpus CER
+  cer: 0.46990998280570445
+  cer_none: 0.43039681736960994
+  history:
+  - plan: resize:1,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.47961970263983006
+  - plan: resize:2,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.4750682714675837
+  - plan: resize:3,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.5104682916961667
+  - plan: resize:2,otsu:1,median:1,morph_open:1,deskew:1
+    cer: 0.6152186372677927
+  - plan: resize:2,otsu:3,median:1,morph_open:1,deskew:1
+    cer: 0.606284346448198
+  - plan: resize:2,adaptive:1,median:1,morph_open:1,deskew:1
+    cer: 0.6479215130980075
+  - plan: resize:2,adaptive:2,median:1,morph_open:1,deskew:1
+    cer: 0.71477697987256
+  - plan: resize:2,adaptive:3,median:1,morph_open:1,deskew:1
+    cer: 0.7394221368126496
+  - plan: resize:2,otsu:2,median:2,morph_open:1,deskew:1
+    cer: 0.4823842756481575
+  - plan: resize:2,otsu:2,median:3,morph_open:1,deskew:1
+    cer: 0.5435420248811571
+  - plan: resize:2,otsu:2,median:1,morph_open:2,deskew:1
+    cer: 0.4858568490610566
+  - plan: resize:2,otsu:2,median:1,morph_open:3,deskew:1
+    cer: 0.4834968477124844
+  - plan: resize:2,otsu:2,median:1,morph_close:1,deskew:1
+    cer: 0.4701459829405617
+  - plan: resize:2,otsu:2,median:1,morph_close:2,deskew:1
+    cer: 0.5144128653787802
+  - plan: resize:2,otsu:2,median:1,morph_close:3,deskew:1
+    cer: 0.5433734533562591
+  - plan: resize:2,otsu:2,median:1,morph_close:1,deskew:2
+    cer: 0.46990998280570445
+  - plan: resize:2,otsu:2,median:1,morph_close:1,deskew:3
+    cer: 0.46990998280570445
+  - plan: resize:1,otsu:2,median:1,morph_close:1,deskew:2
+    cer: 0.4752031286875021
+  - plan: resize:3,otsu:2,median:1,morph_close:1,deskew:2
+    cer: 0.5005900003371431
+  - plan: resize:2,otsu:1,median:1,morph_close:1,deskew:2
+    cer: 0.6248609284919592
+  - plan: resize:2,otsu:3,median:1,morph_close:1,deskew:2
+    cer: 0.5935066248609285
+  - plan: resize:2,adaptive:1,median:1,morph_close:1,deskew:2
+    cer: 0.6575300900171943
+  - plan: resize:2,adaptive:2,median:1,morph_close:1,deskew:2
+    cer: 0.7197666970095411
+  - plan: resize:2,adaptive:3,median:1,morph_close:1,deskew:2
+    cer: 0.7401638515222009
+  - plan: resize:2,otsu:2,median:2,morph_close:1,deskew:2
+    cer: 0.49624085499477427
+  - plan: resize:2,otsu:2,median:3,morph_close:1,deskew:2
+    cer: 0.5428340244765855
+  - plan: resize:2,otsu:2,median:1,morph_open:1,deskew:2
+    cer: 0.4751019857725633
+  - plan: resize:2,otsu:2,median:1,morph_open:2,deskew:2
+    cer: 0.485823134756077
+  - plan: resize:2,otsu:2,median:1,morph_open:3,deskew:2
+    cer: 0.4834631334075048
+  - plan: resize:2,otsu:2,median:1,morph_close:2,deskew:2
+    cer: 0.5146488655136374
+  - plan: resize:2,otsu:2,median:1,morph_close:3,deskew:2
+    cer: 0.5433734533562591
