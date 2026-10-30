@@ -27,17 +27,17 @@
 
 ## 3. judgment-signals
 
-- [ ] 사전·토큰화·엔진 신뢰도 집계·빈 출력 처리를 확정하고 두 신호 및 결합 점수를 구현한다. (근거: JudgmentSignalInputs)
+- [x] 사전·토큰화·엔진 신뢰도 집계·빈 출력 처리를 확정하고 두 신호 및 결합 점수를 구현한다. (근거: JudgmentSignalInputs)
 - [ ] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
-- [ ] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
+- [x] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
 
 ## 4. vlm-agent
 
 - [ ] Gemini 모델 ID를 확정하고 temperature 0의 인식·필터 계획 및 모델·실험 날짜 기록을 구현한다. (근거: AgentPlanningContext)
-- [ ] 인식·스케줄링·실행·반성·재스케줄링·종료를 잇는 상태 전이를 구현한다. (근거: AgentExecutionCycle)
-- [ ] 판단 신호의 개선 여부로 상태를 유지·복구하고 이미지·이력·OCR·점수의 대응이 보존되는지 확인한다. (근거: AgentSignalRollback)
-- [ ] OCR 호출 예산·정체·동점 규칙을 확정하고 종료 시 최고 판단 점수 결과를 반환하게 한다. (근거: AgentTermination)
-- [ ] B-MOD 줄 묶음의 VLM 입력·점수 집계를 확정하고 사진별 동일 전처리를 구현·확인한다. (근거: AgentPhotoPolicy)
+- [x] 인식·스케줄링·실행·반성·재스케줄링·종료를 잇는 상태 전이를 구현한다. (근거: AgentExecutionCycle)
+- [x] 판단 신호의 개선 여부로 상태를 유지·복구하고 이미지·이력·OCR·점수의 대응이 보존되는지 확인한다. (근거: AgentSignalRollback)
+- [x] OCR 호출 예산·정체·동점 규칙을 확정하고 종료 시 최고 판단 점수 결과를 반환하게 한다. (근거: AgentTermination)
+- [x] B-MOD 줄 묶음의 VLM 입력·점수 집계를 확정하고 사진별 동일 전처리를 구현·확인한다. (근거: AgentPhotoPolicy)
 
 ## 5. baselines
 

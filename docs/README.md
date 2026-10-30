@@ -26,8 +26,8 @@
 
 ## 현재 상태와 근거
 
-B-MOD 로더, 사진별 그룹화·표본 선택, EasyOCR/Tesseract 어댑터, 평가 실행기, CER/WER 계산, 필터 도구 모음은 구현되어 있다. 합성 열화 세트, 판단 신호 결합, VLM 에이전트, 기준선 비교 체계와 본 실험은 아직 구현 전이다. spec은 목표 요구사항도 포함하며, 완료 여부는 tasks에서 구분한다.
+B-MOD 로더, 사진별 그룹화·표본 선택, EasyOCR/Tesseract 어댑터, 평가 실행기, CER/WER 계산, 필터 도구 모음, 판단 신호와 보정 절차, VLM 에이전트 루프는 구현되어 있다. 에이전트는 실제 Gemini 호출로는 아직 검증하지 않았다. 합성 열화 세트, 기준선 비교 체계와 본 실험은 아직 구현 전이다. spec은 목표 요구사항도 포함하며, 완료 여부는 tasks에서 구분한다.
 
-코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
+코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [agent/](../ocragent/agent/), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
 
 연구 내용의 원문은 제안서 docx(2026-10-13 제출본에 B-MOD 반영)이며, 저장소에는 포함하지 않는다.
