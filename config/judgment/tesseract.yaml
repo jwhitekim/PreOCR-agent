@@ -1,0 +1,25 @@
+score:
+  weight_confidence: 0.75
+  coverage: true
+  min_gain: 0.0
+  dictionary: /usr/share/dict/american-english
+calibration:
+  selection_rule: max within-photo pairwise agreement (CER gap >= 0.005), then min_gain
+    by balanced keep-vs-none accuracy
+  n_photos: 40
+  chosen:
+    weight_confidence: 0.75
+    coverage: true
+    pairwise_agreement: 0.8371848739495799
+    n_pairs: 2856
+    cer_none: 0.38641281459213755
+    cer_selected: 0.31245007914724293
+    cer_oracle: 0.2822579473997589
+    min_gain: 0.0
+    keep_balanced_accuracy: 0.6965408805031447
+  source:
+    engine: tesseract
+    split: train
+    max_photos: 40
+    seed: 0
+    dictionary_md5: 16de2454dee65e9ceed77f9c1cd8a15e
