@@ -1,0 +1,18 @@
+task: deblurring
+fit:
+  split: train
+  max_photos: 20
+  seed: 0
+  engine_settings:
+    engine: easyocr
+    version: 1.7.2
+    lang: en
+    gpu: true
+    detector: null
+    recognizer: english_g2
+  rule: lowest corpus CER among in-scope tasks
+  cer_by_task:
+    deshadowing: 0.3580459188833822
+    appearance: 0.3594956339975051
+    deblurring: 0.2550824314756751
+  cer_none: 0.3590573480327703

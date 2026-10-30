@@ -1,0 +1,17 @@
+task: deblurring
+fit:
+  split: train
+  max_photos: 20
+  seed: 0
+  engine_settings:
+    engine: tesseract
+    version: 5.5.3
+    lang: eng
+    config: --psm 7
+    cmd: /home/prml/workspace/agent-framework/ocr-agent/.tools/tesseract/bin/tesseract
+  rule: lowest corpus CER among in-scope tasks
+  cer_by_task:
+    deshadowing: 0.44293853882202217
+    appearance: 0.42955395974511984
+    deblurring: 0.37534135733791846
+  cer_none: 0.43039681736960994

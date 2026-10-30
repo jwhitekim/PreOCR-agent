@@ -1,0 +1,45 @@
+model_path: config/baselines/bui_easyocr.pt
+fit:
+  split: train
+  max_photos: 120
+  seed: 0
+  engine_settings:
+    engine: easyocr
+    version: 1.7.2
+    lang: en
+    gpu: true
+    detector: null
+    recognizer: english_g2
+  n_photos: 120
+  n_lines: 3272
+  epochs: 15
+  label_counts:
+    morph_close:2: 19
+    resize:2: 11
+    gaussian:2: 13
+    unsharp:2: 10
+    laplacian:2: 14
+    clahe:2: 26
+    none: 9
+    bg_normalize:2: 10
+    otsu:2: 4
+    deskew:2: 2
+    bilateral:2: 1
+    adaptive:2: 1
+  train_loss:
+  - 2.2024168510600233
+  - 1.8188198498816828
+  - 1.5065740880289986
+  - 1.3205518294080254
+  - 1.1646392922529674
+  - 1.095685331046144
+  - 1.0248430378571116
+  - 0.934093050822652
+  - 0.8688061572520249
+  - 0.8080412764421011
+  - 0.7325957319847237
+  - 0.7488414382876277
+  - 0.7019889246863666
+  - 0.6542013286086924
+  - 0.6071275011397225
+  train_photo_accuracy: 0.6833333333333333

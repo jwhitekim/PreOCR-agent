@@ -1,0 +1,82 @@
+plan: resize:1,adaptive:1,median:1,morph_open:1,deskew:1
+fit:
+  split: train
+  max_photos: 20
+  seed: 0
+  engine_settings:
+    engine: easyocr
+    version: 1.7.2
+    lang: en
+    gpu: true
+    detector: null
+    recognizer: english_g2
+  rule: coordinate descent on corpus CER
+  cer: 0.45507568861467923
+  cer_none: 0.3590573480327703
+  history:
+  - plan: resize:1,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.5241225852129059
+  - plan: resize:2,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.5104008630862075
+  - plan: resize:3,otsu:2,median:1,morph_open:1,deskew:1
+    cer: 0.5004551431172246
+  - plan: resize:3,otsu:1,median:1,morph_open:1,deskew:1
+    cer: 0.507299147028084
+  - plan: resize:3,otsu:3,median:1,morph_open:1,deskew:1
+    cer: 0.5746940426823101
+  - plan: resize:3,adaptive:1,median:1,morph_open:1,deskew:1
+    cer: 0.4953979973702842
+  - plan: resize:3,adaptive:2,median:1,morph_open:1,deskew:1
+    cer: 0.6000472000269714
+  - plan: resize:3,adaptive:3,median:1,morph_open:1,deskew:1
+    cer: 0.6026432015104008
+  - plan: resize:3,adaptive:1,median:2,morph_open:1,deskew:1
+    cer: 0.5119517211152692
+  - plan: resize:3,adaptive:1,median:3,morph_open:1,deskew:1
+    cer: 0.5397660227234415
+  - plan: resize:3,adaptive:1,median:1,morph_open:2,deskew:1
+    cer: 0.4943865682208961
+  - plan: resize:3,adaptive:1,median:1,morph_open:3,deskew:1
+    cer: 0.4968477124844071
+  - plan: resize:3,adaptive:1,median:1,morph_close:1,deskew:1
+    cer: 0.49833114190350963
+  - plan: resize:3,adaptive:1,median:1,morph_close:2,deskew:1
+    cer: 0.5109402919658811
+  - plan: resize:3,adaptive:1,median:1,morph_close:3,deskew:1
+    cer: 0.53649573514042
+  - plan: resize:3,adaptive:1,median:1,morph_open:2,deskew:2
+    cer: 0.49448771113583495
+  - plan: resize:3,adaptive:1,median:1,morph_open:2,deskew:3
+    cer: 0.4945214254408145
+  - plan: resize:1,adaptive:1,median:1,morph_open:2,deskew:1
+    cer: 0.4599642628367216
+  - plan: resize:2,adaptive:1,median:1,morph_open:2,deskew:1
+    cer: 0.46262769293011025
+  - plan: resize:1,otsu:1,median:1,morph_open:2,deskew:1
+    cer: 0.5418563096321769
+  - plan: resize:1,otsu:2,median:1,morph_open:2,deskew:1
+    cer: 0.5513300293314454
+  - plan: resize:1,otsu:3,median:1,morph_open:2,deskew:1
+    cer: 0.6239506422575098
+  - plan: resize:1,adaptive:2,median:1,morph_open:2,deskew:1
+    cer: 0.5162334378476787
+  - plan: resize:1,adaptive:3,median:1,morph_open:2,deskew:1
+    cer: 0.4871379926502815
+  - plan: resize:1,adaptive:1,median:2,morph_open:2,deskew:1
+    cer: 0.5161322949327399
+  - plan: resize:1,adaptive:1,median:3,morph_open:2,deskew:1
+    cer: 0.6566872323927042
+  - plan: resize:1,adaptive:1,median:1,morph_open:1,deskew:1
+    cer: 0.45507568861467923
+  - plan: resize:1,adaptive:1,median:1,morph_open:3,deskew:1
+    cer: 0.4972522841441624
+  - plan: resize:1,adaptive:1,median:1,morph_close:1,deskew:1
+    cer: 0.462054549745457
+  - plan: resize:1,adaptive:1,median:1,morph_close:2,deskew:1
+    cer: 0.5010620006068575
+  - plan: resize:1,adaptive:1,median:1,morph_close:3,deskew:1
+    cer: 0.7117426924243957
+  - plan: resize:1,adaptive:1,median:1,morph_open:1,deskew:2
+    cer: 0.45507568861467923
+  - plan: resize:1,adaptive:1,median:1,morph_open:1,deskew:3
+    cer: 0.45507568861467923
