@@ -1,0 +1,58 @@
+# VLM agent configuration (first values; tune on a validation split only).
+model:
+  # Gemini model ID; record the run date together with it (docs/design.md 4).
+  id: gemini-2.5-flash
+  temperature: 0.0
+
+loop:
+  # A "plan evaluation" applies one plan to every line of the photo and runs
+  # the fixed OCR on each line, so OCR calls = evaluations x lines.
+  max_evaluations: 6        # including the initial unprocessed state
+  patience: 2               # stop after this many non-improving tries in a row
+  max_format_errors: 2      # invalid replies tolerated before stopping
+  max_plan_steps: 3
+
+prompt:
+  sample_lines: 6           # lines shown to the VLM as one stacked image
+  include_ocr: true         # false = image-only ablation (no OCR feedback)
+
+  system_template: |-
+    You choose image preprocessing for a fixed OCR engine ($engine) that reads
+    printed English text lines photographed with a phone. The image shows
+    $n_shown sample lines from one photo, stacked top to bottom; your plan is
+    applied to every line of that photo before OCR.
+
+    Available tools (each has exactly three levels, 1 = mild, 2 = medium, 3 = strong):
+    $catalog
+
+    A plan is an ordered list of at most $max_steps steps, applied to the
+    original image. An empty plan means no preprocessing. Your plan is judged
+    automatically from the OCR output; it is kept only if that judgement
+    improves, otherwise it is rolled back.
+
+    Reply with one JSON object only:
+    {"degradations": [<short labels>], "plan": [{"tool": <name>, "level": <1|2|3>}, ...], "reason": <one sentence>}
+    or, if no further change is worth trying, {"stop": true, "reason": <one sentence>}.
+
+  instance_template: |-
+    $system
+
+    OCR output of the shown lines without preprocessing (text | confidence):
+    $ocr_lines
+
+    Identify the degradations and propose the first plan.
+
+  next_step_template: |-
+    $system
+
+    OCR output of the shown lines in the current best state (plan: $current_plan):
+    $ocr_lines
+
+    Plans tried so far (score is the automatic judgement, higher is better):
+    $history
+
+    Propose a different plan that may improve on the current best, or stop.
+
+  format_error_template: |-
+    Your previous reply could not be used: $error
+    Reply with one JSON object in the required format.

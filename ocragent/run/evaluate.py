@@ -27,7 +27,7 @@ from tqdm import tqdm
 from ..environment import bmod
 from ..environment.engines import make_engine
 from ..tools import filters
-from . import calibrate
+from . import calibrate, run_agent
 from .metrics import score_corpus, score_line
 
 
@@ -150,6 +150,7 @@ def main() -> None:
     s.set_defaults(func=cmd_score)
 
     calibrate.add_parser(sub)
+    run_agent.add_parser(sub)
 
     a = ap.parse_args()
     a.func(a)
