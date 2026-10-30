@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-_PROJECT_TESSERACT = Path(__file__).resolve().parent.parent / ".tools/tesseract/bin/tesseract"
+_PROJECT_TESSERACT = Path(__file__).resolve().parents[2] / ".tools/tesseract/bin/tesseract"
 
 
 @dataclass

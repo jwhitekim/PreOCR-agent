@@ -1,10 +1,12 @@
 """Run a fixed OCR engine on B-MOD lines and score CER/WER.
 
 Examples:
+    # extract the list files and the labelled valid split from the Zenodo zip
+    python -m ocragent prepare --splits valid
     # OCR + scoring on a 200-photo subset of the labelled split
-    python -m ocr_eval.evaluate run --engine easyocr --max-photos 200 --out results/easyocr_none
+    python -m ocragent run --engine easyocr --max-photos 200 --out trajectories/easyocr_none
     # score an existing prediction file ("filename transcription" per line)
-    python -m ocr_eval.evaluate score --pred results/easyocr_none/predictions.txt
+    python -m ocragent score --pred trajectories/easyocr_none/predictions.txt
 
 `run` writes predictions.txt in the official B-MOD submission format, a
 per-line lines.jsonl (prediction, confidences, errors) and metrics.json.
@@ -23,8 +25,8 @@ import cv2
 import numpy as np
 from tqdm import tqdm
 
-from . import bmod
-from .engines import make_engine
+from ..environment import bmod
+from ..environment.engines import make_engine
 from .metrics import score_corpus, score_line
 
 Preprocess = Callable[[np.ndarray], np.ndarray]
@@ -115,9 +117,19 @@ def cmd_score(a: argparse.Namespace) -> None:
         Path(a.json).write_text(json.dumps(metrics, indent=2), "utf-8")
 
 
+def cmd_prepare(a: argparse.Namespace) -> None:
+    print(f"extracted {bmod.prepare(a.zip, a.root, tuple(a.splits))} images")
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="ocragent", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("prepare", help="extract B-MOD lists and line images")
+    p.add_argument("--zip", default="data/b-mod/b-mod_lines.zip")
+    p.add_argument("--root", default="data/b-mod")
+    p.add_argument("--splits", nargs="+", default=["valid"], choices=bmod.SPLITS)
+    p.set_defaults(func=cmd_prepare)
 
     r = sub.add_parser("run", help="run OCR and score")
     r.add_argument("--root", default="data/b-mod")

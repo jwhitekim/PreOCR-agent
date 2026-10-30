@@ -1,6 +1,6 @@
 # datasets and downloads
 data/
-results/
+trajectories/
 # local environments and tool binaries
 .venv/
 .tools/

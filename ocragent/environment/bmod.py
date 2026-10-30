@@ -1,6 +1,6 @@
 """Loader for the B-MOD line dataset (b-mod_lines.zip from Zenodo 15310981).
 
-Layout after `prepare` (same as inside the zip):
+Layout after `python -m ocragent prepare` (same as inside the zip):
     <root>/{train,valid,test}.{easy,medium,hard}   "filename transcription" per line
     <root>/lines/<photo_hash>.jpg_rec_l<NNNN>.jpg  48 px high rectified line crops
 
@@ -82,14 +82,3 @@ def prepare(zip_path: str | Path, root: str | Path, splits: tuple[str, ...]) -> 
                 zf.extract(name, root)
                 n += 1
     return n
-
-
-if __name__ == "__main__":
-    import argparse
-
-    ap = argparse.ArgumentParser(description="Extract B-MOD lists and line images")
-    ap.add_argument("--zip", default="data/b-mod/b-mod_lines.zip")
-    ap.add_argument("--root", default="data/b-mod")
-    ap.add_argument("--splits", nargs="+", default=["valid"], choices=SPLITS)
-    a = ap.parse_args()
-    print(f"extracted {prepare(a.zip, a.root, tuple(a.splits))} images")

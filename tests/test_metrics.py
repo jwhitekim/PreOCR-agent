@@ -1,7 +1,8 @@
 import pytest
 
-from ocr_eval import bmod, metrics
-from ocr_eval.metrics import score_corpus, score_line
+from ocragent.environment import bmod
+from ocragent.run import metrics
+from ocragent.run.metrics import score_corpus, score_line
 
 
 def test_normalize_keeps_case_and_punctuation():
