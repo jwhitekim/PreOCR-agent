@@ -1,0 +1,10 @@
+# datasets and downloads
+data/
+results/
+# local environments and tool binaries
+.venv/
+.tools/
+__pycache__/
+.pytest_cache/
+# proposal document (kept locally, not tracked)
+*.docx

@@ -1,0 +1,144 @@
+"""Run a fixed OCR engine on B-MOD lines and score CER/WER.
+
+Examples:
+    # OCR + scoring on a 200-photo subset of the labelled split
+    python -m ocr_eval.evaluate run --engine easyocr --max-photos 200 --out results/easyocr_none
+    # score an existing prediction file ("filename transcription" per line)
+    python -m ocr_eval.evaluate score --pred results/easyocr_none/predictions.txt
+
+`run` writes predictions.txt in the official B-MOD submission format, a
+per-line lines.jsonl (prediction, confidences, errors) and metrics.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import time
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+from tqdm import tqdm
+
+from . import bmod
+from .engines import make_engine
+from .metrics import score_corpus, score_line
+
+Preprocess = Callable[[np.ndarray], np.ndarray]
+
+PREPROCESSORS: dict[str, Preprocess] = {"none": lambda img: img}
+
+
+def select_lines(lines: list[bmod.Line], max_photos: int | None, seed: int) -> list[bmod.Line]:
+    """Subsample whole photographs so per-photo decisions stay comparable."""
+    if not max_photos:
+        return lines
+    groups = bmod.group_by_photo(lines)
+    photos = sorted(groups)
+    random.Random(seed).shuffle(photos)
+    return [l for p in sorted(photos[:max_photos]) for l in groups[p]]
+
+
+def read_predictions(path: str | Path) -> dict[str, str]:
+    preds = {}
+    for row in Path(path).read_text("utf-8").splitlines():
+        if row.strip():
+            name, _, text = row.partition(" ")
+            preds[name] = text
+    return preds
+
+
+def print_report(metrics: dict) -> None:
+    print(f"{'subset':<8}{'lines':>8}{'CER':>9}{'WER':>9}{'missing':>9}")
+    for key in (*bmod.DIFFICULTIES, "all"):
+        if key in metrics:
+            m = metrics[key]
+            print(f"{key:<8}{m['n_lines']:>8}{m['cer']:>9.2%}{m['wer']:>9.2%}{m['n_missing']:>9}")
+
+
+def cmd_run(a: argparse.Namespace) -> None:
+    lines = select_lines(bmod.load_split(a.root, a.split), a.max_photos, a.seed)
+    if any(l.text is None for l in lines):
+        raise SystemExit(f"split {a.split!r} has no ground truth; use the evaluation server")
+    engine = make_engine(a.engine)
+    preprocess = PREPROCESSORS[a.preprocess]
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    preds: dict[str, str] = {}
+    t0 = time.time()
+    with open(out / "lines.jsonl", "w", encoding="utf-8") as fj:
+        for line in tqdm(lines, desc=f"{a.engine}/{a.preprocess}"):
+            img = cv2.imread(str(bmod.image_path(a.root, line)))
+            if img is None:
+                continue  # missing image -> scored as empty prediction
+            res = engine(preprocess(img))
+            preds[line.line_id] = res.text
+            s = score_line(res.text, line.text)
+            fj.write(json.dumps({
+                "line_id": line.line_id, "photo_id": line.photo_id,
+                "difficulty": line.difficulty, "gt": line.text, "pred": res.text,
+                "confidences": res.confidences, "char_errors": s.char_errors,
+                "n_chars": s.n_chars, "word_errors": s.word_errors, "n_words": s.n_words,
+            }, ensure_ascii=False) + "\n")
+    elapsed = time.time() - t0
+
+    with open(out / "predictions.txt", "w", encoding="utf-8") as fp:
+        for line in lines:
+            if line.line_id in preds:
+                fp.write(f"{line.line_id} {preds[line.line_id]}\n")
+
+    metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
+    metrics["meta"] = {
+        "engine": a.engine, "preprocess": a.preprocess, "split": a.split,
+        "max_photos": a.max_photos, "seed": a.seed,
+        "n_photos": len({l.photo_id for l in lines}),
+        "seconds": elapsed, "ocr_calls": len(preds),
+    }
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2), "utf-8")
+    print_report(metrics)
+
+
+def cmd_score(a: argparse.Namespace) -> None:
+    lines = bmod.load_split(a.root, a.split)
+    preds = read_predictions(a.pred)
+    if a.only_predicted:
+        lines = [l for l in lines if l.line_id in preds]
+    metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
+    print_report(metrics)
+    if a.json:
+        Path(a.json).write_text(json.dumps(metrics, indent=2), "utf-8")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="run OCR and score")
+    r.add_argument("--root", default="data/b-mod")
+    r.add_argument("--split", default="valid", choices=bmod.SPLITS)
+    r.add_argument("--engine", default="easyocr", choices=["easyocr", "tesseract"])
+    r.add_argument("--preprocess", default="none", choices=sorted(PREPROCESSORS))
+    r.add_argument("--max-photos", type=int, default=None)
+    r.add_argument("--seed", type=int, default=0)
+    r.add_argument("--out", required=True)
+    r.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("score", help="score a prediction file")
+    s.add_argument("--root", default="data/b-mod")
+    s.add_argument("--split", default="valid", choices=bmod.SPLITS)
+    s.add_argument("--pred", required=True)
+    s.add_argument("--only-predicted", action="store_true",
+                   help="score only lines present in the prediction file (subset runs)")
+    s.add_argument("--json")
+    s.set_defaults(func=cmd_score)
+
+    a = ap.parse_args()
+    a.func(a)
+
+
+if __name__ == "__main__":
+    main()
