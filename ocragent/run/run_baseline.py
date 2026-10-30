@@ -159,7 +159,7 @@ def cmd_fit(a: argparse.Namespace) -> None:
         _, photos = load_photos(a.root, a.split, a.max_photos, a.seed)
         model, info = bui.train({pid: ims for pid, _, ims in photos}, labels, epochs=a.epochs, seed=a.seed)
         selector = bui.BuiSelector(model)
-        model_path = out / "model.pt"
+        model_path = config_path("bui", a.engine).with_suffix(".pt")  # versioned with its config
         selector.save(model_path)
         train_acc = sum(selector.choose(ims) == labels[pid] for pid, _, ims in photos if pid in labels) / len(labels)
         save_yaml(config_path("bui", a.engine), {"model_path": str(model_path),
@@ -212,7 +212,7 @@ def add_parser(sub) -> None:
     f.add_argument("--seed", type=int, default=0)
     f.add_argument("--passes", type=int, default=2, help="fixed: coordinate-descent passes")
     f.add_argument("--epochs", type=int, default=15, help="bui: training epochs")
-    f.add_argument("--out", help="bui: where labels and model.pt are written")
+    f.add_argument("--out", help="bui: where OCR records for the labels are written")
     f.set_defaults(func=cmd_fit)
 
     r = bs.add_parser("run", help="run a method on a labelled split and score it")
