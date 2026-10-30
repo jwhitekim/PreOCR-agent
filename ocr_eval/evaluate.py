@@ -104,6 +104,8 @@ def cmd_run(a: argparse.Namespace) -> None:
 
 def cmd_score(a: argparse.Namespace) -> None:
     lines = bmod.load_split(a.root, a.split)
+    if any(l.text is None for l in lines):
+        raise SystemExit(f"split {a.split!r} has no ground truth; use the evaluation server")
     preds = read_predictions(a.pred)
     if a.only_predicted:
         lines = [l for l in lines if l.line_id in preds]
