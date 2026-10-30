@@ -10,6 +10,7 @@ official evaluation server, so `valid` is the labelled split used for testing.
 
 from __future__ import annotations
 
+import random
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
@@ -64,8 +65,28 @@ def group_by_photo(lines: list[Line]) -> dict[str, list[Line]]:
     return dict(groups)
 
 
-def prepare(zip_path: str | Path, root: str | Path, splits: tuple[str, ...]) -> int:
-    """Extract all list files and the line images of `splits` from the zip."""
+def select_photos(lines: list[Line], max_photos: int | None, seed: int = 0) -> list[Line]:
+    """Subsample whole photographs (seeded) so per-photo decisions stay comparable."""
+    if not max_photos:
+        return lines
+    groups = group_by_photo(lines)
+    photos = sorted(groups)
+    random.Random(seed).shuffle(photos)
+    return [l for p in sorted(photos[:max_photos]) for l in groups[p]]
+
+
+def prepare(
+    zip_path: str | Path,
+    root: str | Path,
+    splits: tuple[str, ...],
+    max_photos: int | None = None,
+    seed: int = 0,
+) -> int:
+    """Extract all list files and the line images of `splits` from the zip.
+
+    With `max_photos`, only the photos `select_photos` would pick from each
+    split are extracted, e.g. a train subset used for validation.
+    """
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as zf:
@@ -73,9 +94,9 @@ def prepare(zip_path: str | Path, root: str | Path, splits: tuple[str, ...]) -> 
         for s in SPLITS:
             for d in DIFFICULTIES:
                 zf.extract(f"{s}.{d}", root)
-                if s in splits:
-                    raw = (root / f"{s}.{d}").read_text("utf-8")
-                    wanted.update("lines/" + l.line_id for l in parse_list(raw, d))
+        for s in splits:
+            chosen = select_photos(load_split(root, s), max_photos, seed)
+            wanted.update("lines/" + l.line_id for l in chosen)
         n = 0
         for name in wanted:
             if not (root / name).exists():

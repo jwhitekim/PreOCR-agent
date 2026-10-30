@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import time
 from pathlib import Path
 
@@ -28,17 +27,8 @@ from tqdm import tqdm
 from ..environment import bmod
 from ..environment.engines import make_engine
 from ..tools import filters
+from . import calibrate
 from .metrics import score_corpus, score_line
-
-
-def select_lines(lines: list[bmod.Line], max_photos: int | None, seed: int) -> list[bmod.Line]:
-    """Subsample whole photographs so per-photo decisions stay comparable."""
-    if not max_photos:
-        return lines
-    groups = bmod.group_by_photo(lines)
-    photos = sorted(groups)
-    random.Random(seed).shuffle(photos)
-    return [l for p in sorted(photos[:max_photos]) for l in groups[p]]
 
 
 def read_predictions(path: str | Path) -> dict[str, str]:
@@ -59,7 +49,7 @@ def print_report(metrics: dict) -> None:
 
 
 def cmd_run(a: argparse.Namespace) -> None:
-    lines = select_lines(bmod.load_split(a.root, a.split), a.max_photos, a.seed)
+    lines = bmod.select_photos(bmod.load_split(a.root, a.split), a.max_photos, a.seed)
     if any(l.text is None for l in lines):
         raise SystemExit(f"split {a.split!r} has no ground truth; use the evaluation server")
     # CLI plans are fixed pipelines applied to every line, so no step limit.
@@ -123,7 +113,8 @@ def cmd_score(a: argparse.Namespace) -> None:
 
 
 def cmd_prepare(a: argparse.Namespace) -> None:
-    print(f"extracted {bmod.prepare(a.zip, a.root, tuple(a.splits))} images")
+    n = bmod.prepare(a.zip, a.root, tuple(a.splits), a.max_photos, a.seed)
+    print(f"extracted {n} images")
 
 
 def main() -> None:
@@ -134,6 +125,8 @@ def main() -> None:
     p.add_argument("--zip", default="data/b-mod/b-mod_lines.zip")
     p.add_argument("--root", default="data/b-mod")
     p.add_argument("--splits", nargs="+", default=["valid"], choices=bmod.SPLITS)
+    p.add_argument("--max-photos", type=int, default=None, help="extract only this many photos per split")
+    p.add_argument("--seed", type=int, default=0)
     p.set_defaults(func=cmd_prepare)
 
     r = sub.add_parser("run", help="run OCR and score")
@@ -155,6 +148,8 @@ def main() -> None:
                    help="score only lines present in the prediction file (subset runs)")
     s.add_argument("--json")
     s.set_defaults(func=cmd_score)
+
+    calibrate.add_parser(sub)
 
     a = ap.parse_args()
     a.func(a)
