@@ -28,7 +28,7 @@
 ## 3. judgment-signals
 
 - [x] 사전·토큰화·엔진 신뢰도 집계·빈 출력 처리를 확정하고 두 신호 및 결합 점수를 구현한다. (근거: JudgmentSignalInputs)
-- [ ] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
+- [x] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
 - [x] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
 
 ## 4. vlm-agent
@@ -43,8 +43,8 @@
 
 - [x] 기존 none 경로를 전체 공통 비교 절차의 무처리 기준선으로 편입·검증한다. (근거: BaselineUnprocessed)
 - [ ] 5단계 고정 파이프라인의 파라미터를 검증셋 평균 CER로 확정하고 모든 이미지에 동일 적용한다. (근거: BaselineFixedPipeline)
-- [ ] Bui 등의 CNN 단일 필터 선택을 재구현하고 공통 OCR 평가에 연결한다. (근거: BaselineBuiSelection)
-- [ ] DocRes 코드·가중치·적용 범위를 확정하고 공통 OCR 평가에 연결한다. (근거: BaselineDocResRestoration)
+- [x] Bui 등의 CNN 단일 필터 선택을 재구현하고 공통 OCR 평가에 연결한다. (근거: BaselineBuiSelection)
+- [x] DocRes 코드·가중치·적용 범위를 확정하고 공통 OCR 평가에 연결한다. (근거: BaselineDocResRestoration)
 - [x] Oracle 부분집합·후보 범위·최상 선택 기준을 확정하고 정답 사용을 Oracle 평가에 격리한다. (근거: BaselineOracleBound)
 - [x] 엔진별 모든 비교군의 OCR 설정과 평가 대상이 같은지 확인한다. (근거: BaselineOcrParity)
 

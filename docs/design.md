@@ -102,7 +102,12 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 1. `w ∈ {0, .25, .5, .75, 1}` × 커버리지 on/off 중, 같은 사진 안 상태 쌍에서 점수 순서와 CER 순서가 일치하는 비율(CER 차 0.5%p 미만 쌍 제외)이 가장 높은 것. 동률이면 커버리지 on, w가 0.5에 가까운 쪽.
 2. `min_gain ∈ {0, .005, .01, .02}` 중, "무처리 대비 개선" 판정의 균형 정확도가 가장 높은 것.
 
-결과는 `config/judgment/<engine>.yaml`에 저장하고 테스트에서는 고정한다. 경계는 [contract.md C4–C5](contract.md#c4-정답-사용과-데이터-분리)를 따른다.
+결과는 `config/judgment/<engine>.yaml`에 저장하고 테스트에서는 고정한다. train 사진 40장(seed 0)으로 고른 설정은 다음과 같다. 수치는 보정에 쓴 데이터에서 잰 값이다.
+
+| 엔진 | w | 커버리지 | min_gain | 쌍별 일치율 (커버리지 없을 때 최고) |
+| --- | --- | --- | --- | --- |
+| EasyOCR | 0.5 | on | 0 | 0.838 (0.771) |
+| Tesseract | 0.75 | on | 0 | 0.837 (0.669) | 경계는 [contract.md C4–C5](contract.md#c4-정답-사용과-데이터-분리)를 따른다.
 
 ## 4. vlm-agent: 상태 전이와 복구
 
@@ -129,9 +134,17 @@ baselines의 직접 의존은 evaluation과 filter-tools뿐이다. 에이전트�
 | --- | --- |
 | 무처리 | 읽은 이미지를 그대로 OCR에 넣는다(`run`에 `--plan`이 없을 때와 같은 입력). |
 | 고정 파이프라인 | Tesseract 문서의 크기 조정 → 이진화(Otsu·적응형) → 노이즈 제거(미디언) → 팽창/침식(회색조 열기·닫기) → 기울기 보정 5단계를 모든 줄에 같게 적용한다. 단계 순서는 고정하고 단계별 변형·수준만 좌표 하강(최대 2회 반복)으로 검증 코퍼스 CER이 가장 낮게 고른다. 시작점은 `resize:2, otsu:2, median:1, morph_open:1, deskew:1`이다. |
-| Bui 등 | 후보는 무처리와 도구별 단계 2(총 14개)이다. 검증 사진마다 후보별 CER을 구해 가장 낮은 후보를 라벨로 삼고(동률은 목록 앞쪽), 작은 CNN(합성곱 4블록, 입력 32×384 회색조)을 줄 단위로 학습한다. 사진 단위로 줄별 확률을 평균해 하나를 고르며, 15 epoch, Adam 1e-3, 클래스 빈도 역가중을 쓴다. |
-| DocRes | 공개 코드(github.com/ZZZHANG-jx/DocRes, MIT, 커밋 `d3e3a18`)를 `.tools/DocRes`에, 가중치 `docres.pkl`(183MB)을 저자 HF Space `qubvel-hf/documents-restoration`에서 받는다. 범위 안 작업 deshadowing·appearance·deblurring 중 검증 CER로 하나를 고른다. dewarping·end2end는 MBD 경계 모델이 필요한 기하 보정이라 제외한다. 원본 `inference.py`는 MBD를 import하므로 쓰지 않고, 같은 프롬프트·추론 절차를 배열 입력으로 다시 썼다. 페이지로 학습된 모델이라 사진의 줄들을 세로로 쌓아 한 번에 복원한 뒤 줄로 다시 자른다. 가중치는 `weights_only=True`로 읽는다. |
+| Bui 등 | 후보는 무처리와 도구별 단계 2(총 14개)이다. 검증 사진마다 후보별 CER을 구해 가장 낮은 후보를 라벨로 삼고(동률은 목록 앞쪽), 작은 CNN(합성곱 4블록, 입력 32×384 회색조)을 줄 단위로 학습한다. 사진 단위로 줄별 확률을 평균해 하나를 고르며, 15 epoch, Adam 1e-3, 클래스 빈도 역가중을 쓴다. 가중치는 설정 옆 `config/baselines/bui_<engine>.pt`에 둔다. |
+| DocRes | 공개 코드(github.com/ZZZHANG-jx/DocRes, MIT, 커밋 `d3e3a18`)를 `.tools/DocRes`에, 가중치 `docres.pkl`(183MB)을 저자 HF Space `qubvel-hf/documents-restoration`에서 받는다. 범위 안 작업 deshadowing·appearance·deblurring 중 검증 CER로 하나를 고른다. dewarping·end2end는 MBD 경계 모델이 필요한 기하 보정이라 제외한다. 원본 `inference.py`는 MBD를 import하므로 쓰지 않고, 같은 프롬프트·추론 절차를 배열 입력으로 다시 썼다. 원본 `utils.py`는 NumPy 1.24에서 없어진 `np.bool`을 써서 import되지 않으므로, 거기서 쓰던 `convert_state_dict`와 `stride_integral`도 같은 동작으로 옮겼다. 외부 코드에서는 모델 정의만 import한다. 페이지로 학습된 모델이라 사진의 줄들을 세로로 쌓아 한 번에 복원한 뒤 줄로 다시 자른다. 줄 사이 간격과 여백은 각 줄의 테두리 색으로 채운다(흰색으로 채우면 배경 추정이 틀어져 appearance 결과가 어두워졌다). 가중치는 `weights_only=True`로 읽는다. |
 | Oracle | 탐색 범위는 무처리와 모든 도구·단계의 단일 적용(40개)이다. 정답으로 사진별 CER이 가장 낮은 후보를 고르고 동률은 목록 앞쪽을 택한다. `uses_ground_truth: true`로 표시하며, 테스트 일부(`--max-photos`)에서 그 범위 안의 상한으로만 보고한다. |
+
+2026-10-30 기준 보정 결과(B-MOD train, seed 0, 보정에 쓴 데이터에서 잰 CER):
+
+| 비교군 | EasyOCR | Tesseract |
+| --- | --- | --- |
+| 고정 파이프라인 (20장) | `resize:1,adaptive:1,median:1,morph_open:1,deskew:1`, CER 45.5% (무처리 35.9%) | 보정 중 |
+| Bui 등 (120장) | 학습 데이터 사진 단위 정확도 0.683 | 미실행(CPU에서 수 시간 소요) |
+| DocRes (20장) | deblurring, CER 25.5% (무처리 35.9%) | deblurring, CER 37.5% (무처리 43.0%) |
 
 Oracle 정답과 결과는 일반 추론의 계획·선택에 공급하지 않는다. 학습 기반 비교군이 사용하는 코드나 모델의 범위가 이번 연구 범위와 맞는지는 적용 전에 확인한다.
 
