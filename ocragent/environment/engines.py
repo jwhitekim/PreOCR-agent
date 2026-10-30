@@ -39,6 +39,11 @@ class EasyOcrEngine:
         import easyocr
 
         self.reader = easyocr.Reader([lang], gpu=gpu, verbose=False)
+        self._settings = {"engine": self.name, "version": easyocr.__version__, "lang": lang,
+                          "gpu": gpu, "detector": None, "recognizer": "english_g2"}
+
+    def settings(self) -> dict:
+        return dict(self._settings)
 
     def __call__(self, image: np.ndarray) -> OcrResult:
         h, w = image.shape[:2]
@@ -68,6 +73,11 @@ class TesseractEngine:
         self._pt = pytesseract
         self.config = f"--psm {psm}"
         self.lang = lang
+        self._settings = {"engine": self.name, "version": str(pytesseract.get_tesseract_version()),
+                          "lang": lang, "config": self.config, "cmd": cmd}
+
+    def settings(self) -> dict:
+        return dict(self._settings)
 
     def __call__(self, image: np.ndarray) -> OcrResult:
         data = self._pt.image_to_data(

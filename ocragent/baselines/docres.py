@@ -1,0 +1,127 @@
+"""DocRes (Zhang et al., CVPR 2024) with the public code and weights.
+
+Code: github.com/ZZZHANG-jx/DocRes (MIT), cloned to .tools/DocRes.
+Weights: checkpoints/docres.pkl from the authors' Hugging Face Space
+(qubvel-hf/documents-restoration). Only tasks inside the project scope are
+offered: deshadowing, appearance and deblurring. Dewarping / end2end need the
+MBD boundary model and are excluded with other geometric correction (C2).
+
+The prompt construction and inference below follow DocRes inference.py but
+take arrays instead of paths, so the MBD module is never imported. DocRes is
+trained on pages, so the lines of one photo are stacked into a page-like
+image, restored once, and cut back into lines.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+
+DOCRES_DIR = Path(__file__).resolve().parents[2] / ".tools/DocRes"
+WEIGHTS = DOCRES_DIR / "checkpoints/docres.pkl"
+TASKS = ("deshadowing", "appearance", "deblurring")
+MAX_SIZE = 1600
+GAP = 8
+
+
+def _import_docres():
+    if not WEIGHTS.exists():
+        raise FileNotFoundError(f"{WEIGHTS} missing; see docs/design.md 5 for the download source")
+    if str(DOCRES_DIR) not in sys.path:
+        sys.path.insert(0, str(DOCRES_DIR))
+    from models import restormer_arch  # type: ignore
+    from utils import convert_state_dict  # type: ignore
+    from data.preprocess.crop_merge_image import stride_integral  # type: ignore
+
+    return restormer_arch, convert_state_dict, stride_integral
+
+
+def _background(img: np.ndarray, normalise: bool) -> np.ndarray:
+    """deshadow_prompt (normalise=False) / appearance_prompt (normalise=True)."""
+    h, w = img.shape[:2]
+    big = cv2.resize(img, (1024, 1024))
+    out = []
+    for plane in cv2.split(big):
+        bg = cv2.medianBlur(cv2.dilate(plane, np.ones((7, 7), np.uint8)), 21)
+        if normalise:
+            diff = 255 - cv2.absdiff(plane, bg)
+            out.append(cv2.normalize(diff, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX, dtype=cv2.CV_8UC1))
+        else:
+            out.append(bg)
+    return cv2.resize(cv2.merge(out), (w, h))
+
+
+def _high_frequency(img: np.ndarray) -> np.ndarray:
+    x = cv2.convertScaleAbs(cv2.Sobel(img, cv2.CV_16S, 1, 0))
+    y = cv2.convertScaleAbs(cv2.Sobel(img, cv2.CV_16S, 0, 1))
+    hf = cv2.cvtColor(cv2.addWeighted(x, 0.5, y, 0.5, 0), cv2.COLOR_BGR2GRAY)
+    return cv2.cvtColor(hf, cv2.COLOR_GRAY2BGR)
+
+
+class DocResBaseline:
+    name = "docres"
+
+    def __init__(self, task: str = "appearance", device: str | None = None, meta: dict | None = None):
+        if task not in TASKS:
+            raise ValueError(f"task must be one of {TASKS}")
+        restormer_arch, convert_state_dict, self._stride_integral = _import_docres()
+        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        model = restormer_arch.Restormer(
+            inp_channels=6, out_channels=3, dim=48, num_blocks=[2, 3, 3, 4], num_refinement_blocks=4,
+            heads=[1, 2, 4, 8], ffn_expansion_factor=2.66, bias=False, LayerNorm_type="WithBias",
+            dual_pixel_task=True,
+        )
+        # weights_only: refuse arbitrary pickled objects from the downloaded checkpoint
+        state = torch.load(WEIGHTS, map_location="cpu", weights_only=True)["model_state"]
+        model.load_state_dict(convert_state_dict(state))
+        self.model = model.eval().to(self.device)
+        if self.device.type == "cuda":
+            self.model = self.model.half()
+        self.task = task
+        self.meta = meta or {}
+
+    @torch.no_grad()
+    def _predict(self, in_im: np.ndarray) -> np.ndarray:
+        t = torch.from_numpy((in_im / 255.0).transpose(2, 0, 1)).unsqueeze(0).to(self.device)
+        t = t.half() if self.device.type == "cuda" else t.float()
+        pred = torch.clamp(self.model(t), 0, 1)[0].permute(1, 2, 0).float().cpu().numpy()
+        return (pred * 255).astype(np.uint8)
+
+    def restore(self, img: np.ndarray) -> np.ndarray:
+        """Restore one BGR page image with the configured task."""
+        h, w = img.shape[:2]
+        if self.task == "deblurring":
+            im, ph, pw = self._stride_integral(img, 8)
+            pred = self._predict(np.concatenate((im, _high_frequency(im)), -1))
+            return pred[ph:, pw:]
+        prompt = _background(img, normalise=self.task == "appearance")
+        in_im = np.concatenate((img, prompt), -1)
+        if max(w, h) < MAX_SIZE:
+            in_im, ph, pw = self._stride_integral(in_im, 8)
+            return self._predict(in_im)[ph:, pw:]
+        pred = self._predict(cv2.resize(in_im, (MAX_SIZE, MAX_SIZE)))
+        pred[pred == 0] = 1
+        shadow = cv2.resize(cv2.resize(img, (MAX_SIZE, MAX_SIZE)).astype(float) / pred.astype(float), (w, h))
+        shadow[shadow == 0] = 1e-5
+        return np.clip(img.astype(float) / shadow, 0, 255).astype(np.uint8)
+
+    def process(self, photo_id, images):
+        bgr = [im if im.ndim == 3 else cv2.cvtColor(im, cv2.COLOR_GRAY2BGR) for im in images]
+        width = max(im.shape[1] for im in bgr)
+        rows, spans, y = [], [], 0
+        for im in bgr:
+            pad = np.full((im.shape[0], width, 3), 255, np.uint8)
+            pad[:, : im.shape[1]] = im
+            rows += [pad, np.full((GAP, width, 3), 255, np.uint8)]
+            spans.append((y, y + im.shape[0], im.shape[1]))
+            y += im.shape[0] + GAP
+        page = self.restore(np.vstack(rows))
+        return [page[a:b, :w] for a, b, w in spans]
+
+    def describe(self):
+        return {"method": self.name, "task": self.task, "weights": str(WEIGHTS.relative_to(DOCRES_DIR.parent.parent)),
+                **self.meta}

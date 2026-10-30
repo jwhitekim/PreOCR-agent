@@ -61,7 +61,8 @@ def run_agent(root, split, lines: list[bmod.Line], agent: PreprocessAgent, out: 
     metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
     n_photos = len(groups)
     metrics["meta"] = {
-        "engine": agent.engine_name, "split": split, "model_id": agent.model.model_id,
+        "engine": agent.engine_name, "split": split,
+        "engine_settings": agent.engine.settings() if hasattr(agent.engine, "settings") else None, "model_id": agent.model.model_id,
         "temperature": agent.cfg.temperature, "score_config": agent.score_cfg.__dict__,
         "n_photos": n_photos, "n_lines": len(lines), "seconds": time.time() - t0,
         **totals,

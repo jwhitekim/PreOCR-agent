@@ -27,7 +27,7 @@ from tqdm import tqdm
 from ..environment import bmod
 from ..environment.engines import make_engine
 from ..tools import filters
-from . import calibrate, run_agent
+from . import calibrate, run_agent, run_baseline
 from .metrics import score_corpus, score_line
 
 
@@ -87,7 +87,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
     metrics["meta"] = {
-        "engine": a.engine, "preprocess": plan_name,
+        "engine": a.engine, "engine_settings": engine.settings(), "preprocess": plan_name,
         "plan": [{"tool": s.tool, "level": s.level, "params": filters.TOOLS[s.tool].params(s.level)}
                  for s in plan],
         "split": a.split,
@@ -151,6 +151,7 @@ def main() -> None:
 
     calibrate.add_parser(sub)
     run_agent.add_parser(sub)
+    run_baseline.add_parser(sub)
 
     a = ap.parse_args()
     a.func(a)
