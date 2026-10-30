@@ -26,7 +26,7 @@
 
 ## 현재 상태와 근거
 
-B-MOD 로더, 사진별 그룹화·표본 선택, EasyOCR/Tesseract 어댑터, 평가 실행기, CER/WER 계산, 필터 도구 모음, 판단 신호와 보정 절차, VLM 에이전트 루프는 구현되어 있다. 에이전트는 실제 Gemini 호출로는 아직 검증하지 않았다. 합성 열화 세트, 기준선 비교 체계와 본 실험은 아직 구현 전이다. spec은 목표 요구사항도 포함하며, 완료 여부는 tasks에서 구분한다.
+합성 열화 세트를 뺀 평가 도구, 필터 도구 모음, 판단 신호와 보정 절차, VLM 에이전트, 비교군(무처리·고정 파이프라인·Bui 등·DocRes·Oracle), 실험 실행·분석 도구가 구현되어 있다. 에이전트는 실제 Gemini 호출로, DocRes는 실제 추론으로 아직 실행하지 않았다. 합성 열화 세트와 본 실험은 아직 수행 전이다. spec은 목표 요구사항도 포함하며, 완료 여부는 tasks에서 구분한다.
 
 코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [agent/](../ocragent/agent/), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
 
