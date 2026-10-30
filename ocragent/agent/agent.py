@@ -42,6 +42,7 @@ class AgentConfig:
     max_plan_steps: int = filters.MAX_AGENT_STEPS
     sample_lines: int = 6
     include_ocr: bool = True
+    reflection: bool = True  # false = ablation: take the first plan without checking signals
     templates: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -54,6 +55,7 @@ class AgentConfig:
             **{k: doc["loop"][k] for k in ("max_evaluations", "patience", "max_format_errors", "max_plan_steps")},
             sample_lines=p.get("sample_lines", 6),
             include_ocr=p.get("include_ocr", True),
+            reflection=doc["loop"].get("reflection", True),
             templates={k: v for k, v in p.items() if k.endswith("_template")},
         )
 
@@ -195,7 +197,7 @@ class PreprocessAgent:
                 tried.add(name)
                 cand = self._evaluate(images, plan, ref)
                 evaluations += 1
-                keep = sig.improved(cand.signals, current.signals, self.score_cfg, ref)
+                keep = sig.improved(cand.signals, current.signals, self.score_cfg, ref) if cfg.reflection else True
                 step.update(signals=cand.signals.as_dict(), score=cand.score, accepted=keep,
                             ocr_calls=len(images), current_score=current.score)
                 history_rows.append(f"- {name}: score {cand.score:.4f} -> {'kept' if keep else 'rolled back'}")
@@ -204,6 +206,9 @@ class PreprocessAgent:
                 else:
                     no_gain += 1
             steps.append(step)
+            if not cfg.reflection and "signals" in step:
+                stop_reason = "single_decision"
+                break
             if no_gain >= cfg.patience:
                 stop_reason = "patience"
                 break

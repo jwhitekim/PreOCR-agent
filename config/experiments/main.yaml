@@ -1,0 +1,20 @@
+# Main experiment on the held-out test split (B-MOD valid).
+# Fix every setting on validation data first:
+#   config/judgment/<engine>.yaml        (python -m ocragent calibrate)
+#   config/baselines/<method>_<engine>.yaml (python -m ocragent baseline fit)
+split: valid
+max_photos: null          # null = all 1,888 photos
+seed: 0
+engines: [easyocr, tesseract]
+out: trajectories/experiments/main
+
+runs:
+  - {name: none,   kind: baseline, method: none}
+  - {name: fixed,  kind: baseline, method: fixed}
+  - {name: bui,    kind: baseline, method: bui}
+  - {name: docres, kind: baseline, method: docres}
+  - {name: agent,  kind: agent, config: config/agent/default.yaml}
+  - {name: agent_no_reflection, kind: agent, config: config/agent/no_reflection.yaml, ablation: true}
+  - {name: agent_image_only,    kind: agent, config: config/agent/image_only.yaml,    ablation: true}
+  # Oracle tries 40 plans per line; run it on a test subset only.
+  - {name: oracle, kind: baseline, method: oracle, max_photos: 100}
