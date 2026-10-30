@@ -21,9 +21,9 @@
 
 ## 2. filter-tools
 
-- [ ] 약 10종의 최종 도구 목록(기울기 보정 포함, 휘어짐 펴기 등 기하 보정 제외)을 확정하고 구현·확인한다. (근거: FilterSpatialCatalog)
-- [ ] 필터별 3단계 파라미터 수치를 확정하고 선택 단계와 실제 값을 확인할 수 있게 구현한다. (근거: FilterParameterLevels)
-- [ ] 순차 실행·적용 이력과 에이전트 계획의 3단계 초과 차단(고정 기준선은 제외)을 구현·확인한다. (근거: FilterCompositionLimit)
+- [x] 약 10종의 최종 도구 목록(기울기 보정 포함, 휘어짐 펴기 등 기하 보정 제외)을 확정하고 구현·확인한다. (근거: FilterSpatialCatalog)
+- [x] 필터별 3단계 파라미터 수치를 확정하고 선택 단계와 실제 값을 확인할 수 있게 구현한다. (근거: FilterParameterLevels)
+- [x] 순차 실행·적용 이력과 에이전트 계획의 3단계 초과 차단(고정 기준선은 제외)을 구현·확인한다. (근거: FilterCompositionLimit)
 
 ## 3. judgment-signals
 

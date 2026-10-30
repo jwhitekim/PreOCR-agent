@@ -2,6 +2,22 @@
 
 상위 기준은 [contract.md](contract.md)이다. 이 문서는 구현 방식과 미정 사항을 관리한다. spec에는 관찰 가능한 요구사항만, 작업 상태에는 [tasks.md](tasks.md)를 사용한다.
 
+## 0. 코드 구조
+
+폴더 구조는 [SWE-agent](https://github.com/SWE-agent/SWE-agent)의 배치를 따른다. 에이전트가 행동하는 대상은 `environment/`, 에이전트가 쓰는 도구는 `tools/`, 실행과 채점은 `run/`에 둔다.
+
+| 경로 | 내용 |
+| --- | --- |
+| `ocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
+| `ocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
+| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score)와 지표(`metrics.py`) |
+| `ocragent/agent/` | VLM 에이전트와 판단 신호. 구현할 때 만든다 |
+| `config/` | 에이전트·기준선 설정. 설정 파일이 생길 때 만든다 |
+| `tests/` | 단위 테스트 |
+| `trajectories/` | 실행 산출물. git에서 제외한다 |
+
+진입점은 `python -m ocragent <prepare|run|score>`이다.
+
 ## 1. evaluation: 데이터와 지표
 
 ### B-MOD 단위와 분할
@@ -27,7 +43,7 @@ arXiv PDF에서 본문 줄 텍스트와 좌표를 추출하고, 렌더링 페이
 
 제안서의 일반적인 EasyOCR 구성 설명과 달리, 현재 줄 이미지 평가는 검출기를 사용하지 않는다. EasyOCR 신뢰도 목록은 인식 항목 단위이며 Tesseract의 단어별 목록과 단위를 혼동하지 않는다. 합성 페이지에서 검출·줄 대응을 어떻게 연결할지는 미정, 구현 시 확정한다.
 
-Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 `.tools/tesseract/bin/tesseract` → PATH 순으로 찾는다. 찾지 못하면 오류를 낸다. 확인된 환경은 `.venv`의 system-site-packages, easyocr 1.7.2, pytesseract, rapidfuzz와 Tesseract 5.5.3이다. 데이터·결과·환경·바이너리는 각각 git에서 제외된 `data/`, `results/`, `.venv/`, `.tools/`에 있다.
+Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 `.tools/tesseract/bin/tesseract` → PATH 순으로 찾는다. 찾지 못하면 오류를 낸다. 확인된 환경은 `.venv`의 system-site-packages, easyocr 1.7.2, pytesseract, rapidfuzz와 Tesseract 5.5.3이다. 데이터·결과·환경·바이너리는 각각 git에서 제외된 `data/`, `trajectories/`, `.venv/`, `.tools/`에 있다.
 
 ### 지표와 결측
 
@@ -39,17 +55,33 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 
 ### 실행과 저장 경계
 
-`evaluate run`의 기본값은 B-MOD valid, easyocr, 전처리 none이다. 현재 등록된 전처리는 none뿐이다. 정답이 없는 줄이 있으면 OCR 실행 전에 중단한다. 실행은 `predictions.txt`, `lines.jsonl`, `metrics.json`을 저장한다. 읽지 못한 이미지는 앞의 두 파일에 없지만 지표 집계에서는 삭제 오류가 된다.
+`run`의 기본값은 B-MOD valid, easyocr, 전처리 없음이다. `--plan "tool:level,..."`을 주면 그 계획을 모든 줄에 같은 순서로 적용한다. 이는 고정 계획이므로 3단계 제한을 두지 않는다. 정답이 없는 줄이 있으면 OCR 실행 전에 중단한다. 실행은 `predictions.txt`, `lines.jsonl`, `metrics.json`을 저장한다. 읽지 못한 이미지는 앞의 두 파일에 없지만 지표 집계에서는 삭제 오류가 된다.
 
-`predictions.txt`는 `파일명 전사` 형식이다. `lines.jsonl`은 줄·사진 ID, 난이도, 정답·예측, 신뢰도와 문자·단어 오류 수 및 정답 수를 담는다. 이는 평가 산출물이며 에이전트 입력으로 정답을 되돌려 보내지 않는다. `metrics.json`의 meta에는 엔진, 전처리, split, max_photos, seed, 사진 수, 실행 구간 시간, OCR 호출 수가 있다. 현재 호출 수는 예측 딕셔너리의 크기로 기록한다. VLM 호출 수나 이미지별 비용은 아직 기록하지 않는다.
+`predictions.txt`는 `파일명 전사` 형식이다. `lines.jsonl`은 줄·사진 ID, 난이도, 정답·예측, 신뢰도와 문자·단어 오류 수 및 정답 수를 담는다. 이는 평가 산출물이며 에이전트 입력으로 정답을 되돌려 보내지 않는다. `metrics.json`의 meta에는 엔진, 전처리 계획과 단계별 실제 파라미터, split, max_photos, seed, 사진 수, 실행 구간 시간, OCR 호출 수가 있다. 현재 호출 수는 예측 딕셔너리의 크기로 기록한다. VLM 호출 수나 이미지별 비용은 아직 기록하지 않는다.
 
-`evaluate score`는 기존 예측을 다시 채점한다. 기본적으로 전체 split을 채점하고 `--only-predicted`를 주면 예측 파일에 있는 줄만 선택한다. 후자는 부분 실행 점검용이며 전체 테스트 결과로 보고하지 않는다. `--json`을 주면 지표를 저장한다. run과 마찬가지로 정답이 없는 split은 채점 전에 중단한다.
+`score`는 기존 예측을 다시 채점한다. 기본적으로 전체 split을 채점하고 `--only-predicted`를 주면 예측 파일에 있는 줄만 선택한다. 후자는 부분 실행 점검용이며 전체 테스트 결과로 보고하지 않는다. `--json`을 주면 지표를 저장한다. run과 마찬가지로 정답이 없는 split은 채점 전에 중단한다.
 
 ## 2. filter-tools: 허용 도구와 탐색 공간
 
-약 10종의 후보군은 크기 조정, 가우시안, 미디언, 양방향 필터, 언샤프 마스킹, 라플라시안 샤프닝, 히스토그램 평활화/CLAHE, Otsu/적응형 이진화, 모폴로지 열기/닫기, 배경 정규화에 의한 그림자 완화, 기울기 보정이다. 이는 후보군이며 최종 도구 목록과 각 변형의 묶음 방식은 미정, 구현 시 확정한다.
+제안서 4.1절의 후보를 모두 13개 도구로 구현했다. Otsu와 적응형 이진화, 열기와 닫기는 동작이 달라 각각 별도 도구로 둔다. 히스토그램 평활화는 CLAHE 하나로 대표한다.
 
-파라미터는 3단계로 이산화하고 한 후보의 조합 길이는 최대 3단계로 제한한다. 구체적인 수치와 입력·출력 자료형 규약은 미정, 구현 시 확정한다. 순서가 결과를 바꾸므로 도구 순서와 파라미터를 기록할 수 있어야 한다.
+모든 도구는 회색조 uint8(어두운 글자, 밝은 배경)을 받아 회색조 uint8을 돌려준다. 컬러 입력은 계획 시작 시 한 번 회색조로 바꾼다. 파라미터는 단계 1(약)·2(중)·3(강)으로 고정하고, 적용 이력에 단계와 실제 값을 함께 남긴다. 계획은 실행 전에 전체를 검증하며, 에이전트 계획은 기본 최대 3단계이고 고정 기준선은 `max_steps=None`으로 실행한다.
+
+| 도구 | 단계 1 / 2 / 3 |
+| --- | --- |
+| `resize` | 배율 1.5 / 2.0 / 3.0 (확대는 cubic) |
+| `gaussian`, `median` | 커널 3 / 5 / 7 |
+| `bilateral` | (d, σ) = (5, 50) / (9, 75) / (13, 100) |
+| `unsharp` | (σ, amount) = (1.0, 0.5) / (1.0, 1.0) / (2.0, 1.5) |
+| `laplacian` | 강도 0.3 / 0.6 / 1.0 |
+| `clahe` | clip 1.0 / 2.0 / 4.0, 타일 8 |
+| `otsu` | Otsu 임계값 × 0.9 / 1.0 / 1.1 |
+| `adaptive` | (블록, C) = (41, 10) / (21, 10) / (11, 5) |
+| `morph_open`, `morph_close` | 정사각 커널 2 / 3 / 4 (회색조 연산) |
+| `bg_normalize` | 7×7 팽창 후 미디언 배경 커널 21 / 41 / 81로 나눔 |
+| `deskew` | 투영 분산 최대 각도 탐색 범위 ±2 / ±5 / ±10°, 0.5° 간격 |
+
+이 값은 B-MOD 48px 줄 이미지에 맞춘 1차 값이다. 조정이 필요하면 검증 분할에서만 하고, 합성 페이지에서는 크기 의존 값(배경 커널 등)을 다시 확인한다. 회색조 열기는 밝은 점을 지워 글자를 두껍게, 닫기는 어두운 점을 지워 획을 가늘게 만든다.
 
 범위는 [contract.md C2](contract.md#c2-연구-범위)를 따른다. 휘어짐 펴기 등 기하 보정은 제외하고 기울기 보정은 후보에 둔다. B-MOD 줄 이미지는 이미 보정된 상태라 기울기 보정의 효과가 작을 수 있으며, 이는 실험에서 확인한다.
 
