@@ -5,6 +5,8 @@ Examples:
     python -m ocragent prepare --splits valid
     # OCR + scoring on a 200-photo subset of the labelled split
     python -m ocragent run --engine easyocr --max-photos 200 --out trajectories/easyocr_none
+    # same, with a fixed filter plan applied to every line (see ocragent.tools.filters)
+    python -m ocragent run --plan resize:2,median:1 --max-photos 200 --out trajectories/easyocr_r2m1
     # score an existing prediction file ("filename transcription" per line)
     python -m ocragent score --pred trajectories/easyocr_none/predictions.txt
 
@@ -19,19 +21,14 @@ import json
 import random
 import time
 from pathlib import Path
-from typing import Callable
 
 import cv2
-import numpy as np
 from tqdm import tqdm
 
 from ..environment import bmod
 from ..environment.engines import make_engine
+from ..tools import filters
 from .metrics import score_corpus, score_line
-
-Preprocess = Callable[[np.ndarray], np.ndarray]
-
-PREPROCESSORS: dict[str, Preprocess] = {"none": lambda img: img}
 
 
 def select_lines(lines: list[bmod.Line], max_photos: int | None, seed: int) -> list[bmod.Line]:
@@ -65,19 +62,24 @@ def cmd_run(a: argparse.Namespace) -> None:
     lines = select_lines(bmod.load_split(a.root, a.split), a.max_photos, a.seed)
     if any(l.text is None for l in lines):
         raise SystemExit(f"split {a.split!r} has no ground truth; use the evaluation server")
+    # CLI plans are fixed pipelines applied to every line, so no step limit.
+    try:
+        plan = filters.validate_plan(filters.parse_plan(a.plan), max_steps=None)
+    except filters.PlanError as e:
+        raise SystemExit(f"invalid --plan: {e}")
+    plan_name = filters.format_plan(plan)
     engine = make_engine(a.engine)
-    preprocess = PREPROCESSORS[a.preprocess]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
     preds: dict[str, str] = {}
     t0 = time.time()
     with open(out / "lines.jsonl", "w", encoding="utf-8") as fj:
-        for line in tqdm(lines, desc=f"{a.engine}/{a.preprocess}"):
+        for line in tqdm(lines, desc=f"{a.engine}/{plan_name}"):
             img = cv2.imread(str(bmod.image_path(a.root, line)))
             if img is None:
                 continue  # missing image -> scored as empty prediction
-            res = engine(preprocess(img))
+            res = engine(filters.apply_plan(img, plan, max_steps=None)[0] if plan else img)
             preds[line.line_id] = res.text
             s = score_line(res.text, line.text)
             fj.write(json.dumps({
@@ -95,7 +97,10 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
     metrics["meta"] = {
-        "engine": a.engine, "preprocess": a.preprocess, "split": a.split,
+        "engine": a.engine, "preprocess": plan_name,
+        "plan": [{"tool": s.tool, "level": s.level, "params": filters.TOOLS[s.tool].params(s.level)}
+                 for s in plan],
+        "split": a.split,
         "max_photos": a.max_photos, "seed": a.seed,
         "n_photos": len({l.photo_id for l in lines}),
         "seconds": elapsed, "ocr_calls": len(preds),
@@ -135,7 +140,8 @@ def main() -> None:
     r.add_argument("--root", default="data/b-mod")
     r.add_argument("--split", default="valid", choices=bmod.SPLITS)
     r.add_argument("--engine", default="easyocr", choices=["easyocr", "tesseract"])
-    r.add_argument("--preprocess", default="none", choices=sorted(PREPROCESSORS))
+    r.add_argument("--plan", default="",
+                   help='filter plan "tool:level,..." applied to every line; empty = no preprocessing')
     r.add_argument("--max-photos", type=int, default=None)
     r.add_argument("--seed", type=int, default=0)
     r.add_argument("--out", required=True)
