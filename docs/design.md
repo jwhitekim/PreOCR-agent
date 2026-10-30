@@ -142,7 +142,7 @@ baselines의 직접 의존은 evaluation과 filter-tools뿐이다. 에이전트�
 
 | 비교군 | EasyOCR | Tesseract |
 | --- | --- | --- |
-| 고정 파이프라인 (20장) | `resize:1,adaptive:1,median:1,morph_open:1,deskew:1`, CER 45.5% (무처리 35.9%) | 보정 중 |
+| 고정 파이프라인 (20장) | `resize:1,adaptive:1,median:1,morph_open:1,deskew:1`, CER 45.5% (무처리 35.9%) | `resize:2,otsu:2,median:1,morph_close:1,deskew:2`, CER 47.0% (무처리 43.0%) |
 | Bui 등 (120장) | 학습 데이터 사진 단위 정확도 0.683 | 미실행(CPU에서 수 시간 소요) |
 | DocRes (20장) | deblurring, CER 25.5% (무처리 35.9%) | deblurring, CER 37.5% (무처리 43.0%) |
 
