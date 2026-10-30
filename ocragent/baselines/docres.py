@@ -9,7 +9,8 @@ MBD boundary model and are excluded with other geometric correction (C2).
 The prompt construction and inference below follow DocRes inference.py but
 take arrays instead of paths, so the MBD module is never imported. DocRes is
 trained on pages, so the lines of one photo are stacked into a page-like
-image, restored once, and cut back into lines.
+image (gaps filled with each line's border colour), restored once, and cut
+back into lines.
 """
 
 from __future__ import annotations
@@ -29,15 +30,35 @@ GAP = 8
 
 
 def _import_docres():
+    """Import only the model definition from the DocRes checkout.
+
+    DocRes utils.py uses `np.bool` at import time, which NumPy >= 1.24 removed,
+    so its two small helpers are re-implemented below instead of imported.
+    """
     if not WEIGHTS.exists():
         raise FileNotFoundError(f"{WEIGHTS} missing; see docs/design.md 5 for the download source")
     if str(DOCRES_DIR) not in sys.path:
         sys.path.insert(0, str(DOCRES_DIR))
     from models import restormer_arch  # type: ignore
-    from utils import convert_state_dict  # type: ignore
-    from data.preprocess.crop_merge_image import stride_integral  # type: ignore
 
     return restormer_arch, convert_state_dict, stride_integral
+
+
+def convert_state_dict(state_dict: dict) -> dict:
+    """DocRes utils.convert_state_dict: drop the DataParallel `module.` prefix."""
+    return {k[7:]: v for k, v in state_dict.items()}
+
+
+def stride_integral(img: np.ndarray, stride: int = 32) -> tuple[np.ndarray, int, int]:
+    """DocRes crop_merge_image.stride_integral: replicate-pad top/left to a stride multiple."""
+    h, w = img.shape[:2]
+    ph = (stride - h % stride) % stride
+    pw = (stride - w % stride) % stride
+    if ph:
+        img = cv2.copyMakeBorder(img, ph, 0, 0, 0, borderType=cv2.BORDER_REPLICATE)
+    if pw:
+        img = cv2.copyMakeBorder(img, 0, 0, pw, 0, borderType=cv2.BORDER_REPLICATE)
+    return img, ph, pw
 
 
 def _background(img: np.ndarray, normalise: bool) -> np.ndarray:
@@ -60,6 +81,11 @@ def _high_frequency(img: np.ndarray) -> np.ndarray:
     y = cv2.convertScaleAbs(cv2.Sobel(img, cv2.CV_16S, 0, 1))
     hf = cv2.cvtColor(cv2.addWeighted(x, 0.5, y, 0.5, 0), cv2.COLOR_BGR2GRAY)
     return cv2.cvtColor(hf, cv2.COLOR_GRAY2BGR)
+
+
+def _border_colour(im: np.ndarray) -> np.ndarray:
+    edge = np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]])
+    return np.median(edge, axis=0).astype(np.uint8)
 
 
 class DocResBaseline:
@@ -114,9 +140,15 @@ class DocResBaseline:
         width = max(im.shape[1] for im in bgr)
         rows, spans, y = [], [], 0
         for im in bgr:
-            pad = np.full((im.shape[0], width, 3), 255, np.uint8)
+            # Fill gaps with the line's own border colour: white fill makes the
+            # background prompt treat the paper as dark and darkens the output.
+            fill = _border_colour(im)
+            pad = np.empty((im.shape[0], width, 3), np.uint8)
+            pad[:] = fill
             pad[:, : im.shape[1]] = im
-            rows += [pad, np.full((GAP, width, 3), 255, np.uint8)]
+            gap = np.empty((GAP, width, 3), np.uint8)
+            gap[:] = fill
+            rows += [pad, gap]
             spans.append((y, y + im.shape[0], im.shape[1]))
             y += im.shape[0] + GAP
         page = self.restore(np.vstack(rows))
