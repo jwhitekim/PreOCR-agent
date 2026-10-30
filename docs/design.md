@@ -11,12 +11,13 @@
 | `ocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
 | `ocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
 | `ocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`) |
-| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`), 지표(`metrics.py`) |
-| `config/` | 에이전트 설정(`agent/default.yaml`)과 엔진별 판단 신호 설정(`judgment/<engine>.yaml`) |
+| `ocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
+| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
+| `config/` | 에이전트 설정(`agent/default.yaml`), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
 | `tests/` | 단위 테스트 |
 | `trajectories/` | 실행 산출물. git에서 제외한다 |
 
-진입점은 `python -m ocragent <prepare|run|score|calibrate|agent>`이다.
+진입점은 `python -m ocragent <prepare|run|score|calibrate|agent|baseline>`이다.
 
 ## 1. evaluation: 데이터와 지표
 
@@ -122,13 +123,15 @@ Gemini(google-genai SDK)를 temperature 0, JSON 응답 모드로 호출한다. �
 
 baselines의 직접 의존은 evaluation과 filter-tools뿐이다. 에이전트나 판단 신호의 완성을 구현 전제로 요구하지 않는다. 공통 OCR 설정은 [contract.md C3](contract.md#c3-공정한-비교)를 따른다.
 
-| 비교군 | 적용 방식과 남은 결정 |
+비교군은 사진의 줄 이미지만 받아 전처리된 이미지를 돌려준다. 실행기(`python -m ocragent baseline run`)가 모든 방법의 출력에 같은 엔진 인스턴스로 OCR을 돌리고, 엔진 설정을 `metrics.json`의 `engine_settings`에 남긴다. `run`, `agent` 실행기도 같은 항목을 기록한다. 설정 선택(`baseline fit`)은 B-MOD train 일부에서만 하며 valid·test를 주면 거부한다.
+
+| 비교군 | 적용 방식 |
 | --- | --- |
-| 무처리 | 기존 none 경로를 사용한다. 전체 비교 실험 편입은 아직 수행 전이다. |
-| 고정 파이프라인 | Tesseract 문서의 크기 조정 → 이진화 → 노이즈 제거 → 팽창/침식 → 기울기 보정 순서를 따른다. 최대 3단계 제한은 에이전트 조합에만 적용하며 이 기준선에는 적용하지 않는다. 파라미터는 검증셋 평균 CER로 고르며 세부 수치는 미정이다. |
-| Bui 등 | CNN이 공통 필터 목록 중 한 가지를 이미지별로 선택하도록 재구현한다. 학습 자료·설정과 재구현 세부는 미정이다. 정답 기반 평가는 테스트 밖에서 수행한다. |
-| DocRes | 공개 코드와 가중치를 이용한다. 버전·가중치와 범위에 맞는 작업 선택·줄 입력 적용법은 미정이다. |
-| Oracle | 테스트 일부에서 정답을 보고 탐색한 후보 중 최상을 고른다. 후보 탐색 범위·부분집합·선택 지표와 동점 처리는 미정이다. 그 범위 안의 상한으로만 보고한다. |
+| 무처리 | 읽은 이미지를 그대로 OCR에 넣는다(`run`에 `--plan`이 없을 때와 같은 입력). |
+| 고정 파이프라인 | Tesseract 문서의 크기 조정 → 이진화(Otsu·적응형) → 노이즈 제거(미디언) → 팽창/침식(회색조 열기·닫기) → 기울기 보정 5단계를 모든 줄에 같게 적용한다. 단계 순서는 고정하고 단계별 변형·수준만 좌표 하강(최대 2회 반복)으로 검증 코퍼스 CER이 가장 낮게 고른다. 시작점은 `resize:2, otsu:2, median:1, morph_open:1, deskew:1`이다. |
+| Bui 등 | 후보는 무처리와 도구별 단계 2(총 14개)이다. 검증 사진마다 후보별 CER을 구해 가장 낮은 후보를 라벨로 삼고(동률은 목록 앞쪽), 작은 CNN(합성곱 4블록, 입력 32×384 회색조)을 줄 단위로 학습한다. 사진 단위로 줄별 확률을 평균해 하나를 고르며, 15 epoch, Adam 1e-3, 클래스 빈도 역가중을 쓴다. |
+| DocRes | 공개 코드(github.com/ZZZHANG-jx/DocRes, MIT, 커밋 `d3e3a18`)를 `.tools/DocRes`에, 가중치 `docres.pkl`(183MB)을 저자 HF Space `qubvel-hf/documents-restoration`에서 받는다. 범위 안 작업 deshadowing·appearance·deblurring 중 검증 CER로 하나를 고른다. dewarping·end2end는 MBD 경계 모델이 필요한 기하 보정이라 제외한다. 원본 `inference.py`는 MBD를 import하므로 쓰지 않고, 같은 프롬프트·추론 절차를 배열 입력으로 다시 썼다. 페이지로 학습된 모델이라 사진의 줄들을 세로로 쌓아 한 번에 복원한 뒤 줄로 다시 자른다. 가중치는 `weights_only=True`로 읽는다. |
+| Oracle | 탐색 범위는 무처리와 모든 도구·단계의 단일 적용(40개)이다. 정답으로 사진별 CER이 가장 낮은 후보를 고르고 동률은 목록 앞쪽을 택한다. `uses_ground_truth: true`로 표시하며, 테스트 일부(`--max-photos`)에서 그 범위 안의 상한으로만 보고한다. |
 
 Oracle 정답과 결과는 일반 추론의 계획·선택에 공급하지 않는다. 학습 기반 비교군이 사용하는 코드나 모델의 범위가 이번 연구 범위와 맞는지는 적용 전에 확인한다.
 
@@ -138,4 +141,12 @@ RQ1은 데이터 세트·OCR 엔진·B-MOD 난이도별로 제안 시스템과 �
 
 필수 ablation은 반성 없이 한 번만 결정하는 경우와 OCR 결과 없이 이미지만 사용하는 경우이다. 오픈 VLM 교체는 선택 실험으로 남긴다. 선택 실험을 수행하지 않은 것을 필수 작업의 미완료로 보지 않는다.
 
-이미지당 OCR·VLM 호출 수와 처리 시간을 보고하고, B-MOD는 사진 그룹당 결정 비용과 줄 단위 OCR 비용의 관계를 명시한다. 비용 집계의 시간 측정 경계·세부 기록 형식은 미정이다. 무처리보다 악화된 사례를 열화와 엔진별로 분석하고, 작은 예비 표본과 본 실험을 구분한다. 전체 실험 규모와 Oracle 대상 크기는 미정, 구현 시 확정한다.
+이미지당 OCR·VLM 호출 수와 처리 시간을 보고하고, B-MOD는 사진 그룹당 결정 비용과 줄 단위 OCR 비용의 관계를 명시한다. 무처리보다 악화된 사례를 엔진별로 분석하고, 작은 예비 표본과 본 실험을 구분한다.
+
+실험은 `python -m ocragent experiment <run|report|failures|rq2>`로 한다. `config/` 아래 설정은 모두 검증 데이터로 고정한 뒤 읽기만 하며, 이 명령은 `config/`에 쓰지 않는다.
+
+- **실험 목록:** `config/experiments/main.yaml`. 테스트 split(B-MOD valid) 전체 1,888장에서 엔진 2개 × 방법(무처리, 고정 파이프라인, Bui, DocRes, 에이전트, ablation 2개)을 돌린다. Oracle은 사진당 OCR이 40배라 테스트 앞쪽 100장(seed 0 표본)에서만 돌린다. `run`은 끝난 실행을 건너뛰고, 실패한 실행(API 키 없음, 설정 없음 등)은 사유와 함께 남긴 채 다음으로 넘어간다.
+- **RQ1·비용(`report`):** 실행별 `metrics.json`을 모아 `report.md`와 `results.csv`를 만든다. 표는 방법, ablation, 상한(정답 사용)으로 나누고, 난이도별 CER과 전체 WER, 사진당 OCR·VLM 호출 수와 초를 적는다. 시간은 실행기 안에서 사진 처리 시작부터 끝까지이며 모델 로딩은 뺀다. 테스트 split보다 적은 사진으로 돈 실행은 `(subset)`으로 표시하고, 같은 엔진 안에서 OCR 설정이 다르면 경고한다.
+- **ablation:** `config/agent/no_reflection.yaml`(첫 유효 계획을 신호 확인 없이 채택하고 종료)과 `config/agent/image_only.yaml`(VLM에 OCR 텍스트·신뢰도를 보이지 않음). 나머지 설정은 기본값과 같다.
+- **RQ2(`rq2`):** 테스트 사진 일부(기본 100장)에서 보정 때와 같은 후보 계획 13개로 OCR을 돌리고, 고정된 `config/judgment/<engine>.yaml`로 상태 쌍 일치율, 무처리 대비 개선 판정 균형 정확도, 사진 안 점수–CER 순위 상관(Spearman), 점수 기반 선택 CER을 잰다. B-MOD에는 열화 유형 라벨이 없어 사진의 다수 난이도(easy/medium/hard)로 나눠 본다.
+- **실패 분석(`failures`):** 각 방법의 `lines.jsonl`을 무처리 실행과 사진 단위로 비교해, CER이 늘어난 사진을 `failures.csv`(차이 순)로 남기고 난이도별·선택 계획별 개수를 요약한다.
