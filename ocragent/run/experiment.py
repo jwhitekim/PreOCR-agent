@@ -47,7 +47,8 @@ def _namespace(manifest: dict, engine: str, run: dict, out: Path) -> argparse.Na
     common = dict(root=manifest.get("root", "data/b-mod"), split=manifest["split"], engine=engine,
                   max_photos=run.get("max_photos", manifest["max_photos"]), seed=manifest["seed"], out=str(out))
     if run["kind"] == "agent":
-        return argparse.Namespace(**common, config=run["config"], judgment=run.get("judgment"), model=run.get("model"))
+        return argparse.Namespace(**common, config=run["config"], judgment=run.get("judgment"), model=run.get("model"),
+                                  reasoning_effort=run.get("reasoning_effort"))
     return argparse.Namespace(**common, method=run["method"])
 
 

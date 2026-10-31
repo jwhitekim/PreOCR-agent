@@ -63,7 +63,9 @@ def run_agent(root, split, lines: list[bmod.Line], agent: PreprocessAgent, out: 
     metrics["meta"] = {
         "engine": agent.engine_name, "split": split,
         "engine_settings": agent.engine.settings() if hasattr(agent.engine, "settings") else None, "model_id": agent.model.model_id,
-        "temperature": agent.cfg.temperature, "score_config": agent.score_cfg.__dict__,
+        "served_models": dict(getattr(agent.model, "served", {})) or None,
+        "token_usage": dict(getattr(agent.model, "usage", {})) or None,
+        "temperature": agent.cfg.temperature, "reasoning_effort": agent.cfg.reasoning_effort, "score_config": agent.score_cfg.__dict__,
         "n_photos": n_photos, "n_lines": len(lines), "seconds": time.time() - t0,
         **totals,
         "per_photo": {k: v / n_photos for k, v in totals.items()} if n_photos else {},
@@ -82,11 +84,13 @@ def cmd_agent(a: argparse.Namespace, model: Model | None = None) -> None:
     cfg = AgentConfig.load(a.config)
     if a.model:
         cfg = AgentConfig(**{**cfg.__dict__, "model_id": a.model})
+    if a.reasoning_effort:
+        cfg = AgentConfig(**{**cfg.__dict__, "reasoning_effort": a.reasoning_effort})
     judgment = Path(a.judgment or f"config/judgment/{a.engine}.yaml")
     if not judgment.exists():
         raise SystemExit(f"{judgment} not found; run `python -m ocragent calibrate --engine {a.engine}` first")
     score_cfg = sig.ScoreConfig.load(judgment)
-    model = model or make_model(cfg.model_id, cfg.temperature)
+    model = model or make_model(cfg.model_id, cfg.temperature, cfg.reasoning_effort)
     agent = PreprocessAgent(model, make_engine(a.engine), a.engine, score_cfg, cfg)
     metrics = run_agent(a.root, a.split, lines, agent, Path(a.out))
     print_report(metrics)
@@ -102,6 +106,7 @@ def add_parser(sub) -> None:
     g.add_argument("--config", default="config/agent/default.yaml")
     g.add_argument("--judgment", help="ScoreConfig yaml (default config/judgment/<engine>.yaml)")
     g.add_argument("--model", help="override the Gemini model ID from the config")
+    g.add_argument("--reasoning-effort", help="override model.reasoning_effort (e.g. none)")
     g.add_argument("--max-photos", type=int, default=None)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--out", required=True)

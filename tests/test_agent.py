@@ -143,3 +143,60 @@ def test_helpers():
     assert parse_json_reply('Sure: {"plan": []} done') == {"plan": []}
     with pytest.raises(ValueError):
         parse_json_reply("no json")
+
+
+def test_openai_compat_model_request_and_routing(monkeypatch):
+    import io
+    import json
+
+    from ocragent.agent import models
+
+    sent = {}
+
+    def fake_urlopen(req, timeout):
+        sent["url"], sent["auth"] = req.full_url, req.headers["Authorization"]
+        sent["body"] = json.loads(req.data)
+        reply = {"model": "upstream-v2", "choices": [{"message": {"content": '{"stop": true}'}}]}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gw.example/v1/")
+    monkeypatch.setattr(models.urllib.request, "urlopen", fake_urlopen)
+    m = models.make_model("openai:vision-x")
+    assert isinstance(m, models.OpenAICompatModel) and m.model_id == "vision-x"
+    assert m.query("plan?", b"\x89PNG") == '{"stop": true}'
+    assert sent["url"] == "https://gw.example/v1/chat/completions" and sent["auth"] == "Bearer k"
+    content = sent["body"]["messages"][0]["content"]
+    assert content[0] == {"type": "text", "text": "plan?"}
+    assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert sent["body"]["temperature"] == 0.0 and m.served == {"upstream-v2": 1} and m.n_calls == 1
+
+    monkeypatch.delenv("OPENAI_API_KEY")
+    with pytest.raises(models.ModelError):
+        models.make_model("openai:vision-x")
+
+
+def test_reasoning_effort_reaches_request_and_config(monkeypatch, tmp_path):
+    import io
+    import json
+
+    from ocragent.agent import models
+
+    sent = {}
+
+    def fake_urlopen(req, timeout):
+        sent["body"] = json.loads(req.data)
+        return io.BytesIO(json.dumps({"model": "m", "choices": [{"message": {"content": "{}"}}]}).encode())
+
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gw.example/v1")
+    monkeypatch.setattr(models.urllib.request, "urlopen", fake_urlopen)
+    models.make_model("openai:x").query("p", None)
+    assert "reasoning" not in sent["body"]
+    models.make_model("openai:x", reasoning_effort="none").query("p", None)
+    assert sent["body"]["reasoning"] == {"effort": "none"}
+
+    cfg_path = tmp_path / "a.yaml"
+    cfg_path.write_text(CONFIG.read_text().replace("temperature: 0.0", "temperature: 0.0\n  reasoning_effort: none", 1))
+    assert AgentConfig.load(cfg_path).reasoning_effort == "none"
+    assert AgentConfig.load(CONFIG).reasoning_effort is None

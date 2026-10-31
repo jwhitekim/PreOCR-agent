@@ -36,6 +36,7 @@ Engine = Callable[[np.ndarray], OcrResult]
 class AgentConfig:
     model_id: str = "gemini-2.5-flash"
     temperature: float = 0.0
+    reasoning_effort: str | None = None  # None = provider default; "none" = no thinking
     max_evaluations: int = 6
     patience: int = 2
     max_format_errors: int = 2
@@ -52,6 +53,7 @@ class AgentConfig:
         return cls(
             model_id=doc["model"]["id"],
             temperature=doc["model"].get("temperature", 0.0),
+            reasoning_effort=doc["model"].get("reasoning_effort"),
             **{k: doc["loop"][k] for k in ("max_evaluations", "patience", "max_format_errors", "max_plan_steps")},
             sample_lines=p.get("sample_lines", 6),
             include_ocr=p.get("include_ocr", True),
@@ -217,6 +219,7 @@ class PreprocessAgent:
 
         trajectory = {
             "photo_id": photo_id, "model_id": self.model.model_id, "temperature": cfg.temperature,
+            "reasoning_effort": cfg.reasoning_effort,
             "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             "engine": self.engine_name, "n_lines": len(images), "shown_lines": shown,
             "score_config": self.score_cfg.__dict__, "steps": steps,
