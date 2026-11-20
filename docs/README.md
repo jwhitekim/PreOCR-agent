@@ -1,6 +1,6 @@
-# SDD 문서 진입점 v0.2
+# SDD 문서 진입점 v0.3
 
-이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-10-30이다. 고정 OCR 앞에서 이미지별 공간 필터를 선택하고, 정답 없이 얻는 OCR 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다.
+이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이다. OpenHands CodeActAgent에 OCR-ACI를 더해 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다.
 
 ## 읽는 순서
 
@@ -18,15 +18,15 @@
 | 1 | [evaluation](specs/evaluation/spec.md) | B-MOD·합성 세트, OCR 엔진, CER/WER | 없음 |
 | 2 | [filter-tools](specs/filter-tools/spec.md) | 공간 필터와 조합 제약 | evaluation |
 | 3 | [judgment-signals](specs/judgment-signals/spec.md) | OCR 신뢰도와 사전 단어 비율 | filter-tools |
-| 4 | [vlm-agent](specs/vlm-agent/spec.md) | 계획, 실행, 판단 신호 기반 rollback, 종료 | judgment-signals |
+| 4 | [ocr-aci](specs/ocr-aci/spec.md) | OpenHands CodeActAgent + OCR-ACI 도구 패키지·지침·런타임, 판단 신호 기반 유지·복구 | evaluation, filter-tools, judgment-signals |
 | 5 | [baselines](specs/baselines/spec.md) | 무처리, 고정 파이프라인, Bui 등, DocRes, Oracle | evaluation, filter-tools |
-| 6 | [experiments](specs/experiments/spec.md) | RQ1/RQ2, ablation, 비용, 실패 분석 | 앞의 모든 capability |
+| 6 | [experiments](specs/experiments/spec.md) | RQ1/RQ2, A·B·C, 여러 LLM·에이전트, ACI ablation, 비용·실패 분석 | 앞의 모든 capability |
 
-주 구현 순서는 evaluation → filter-tools → judgment-signals → vlm-agent → baselines → experiments이다. baselines는 evaluation과 filter-tools만 갖추면 별도로 진행할 수 있다.
+주 구현 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments이다. baselines는 evaluation과 filter-tools만 갖추면 별도로 진행할 수 있다.
 
 ## 현재 상태와 근거
 
-합성 열화 세트를 뺀 평가 도구, 필터 도구 모음, 판단 신호와 보정 절차, VLM 에이전트, 비교군(무처리·고정 파이프라인·Bui 등·DocRes·Oracle), 실험 실행·분석 도구가 구현되어 있다. 에이전트는 실제 Gemini 호출로, DocRes는 실제 추론으로 아직 실행하지 않았다. 합성 열화 세트와 본 실험은 아직 수행 전이다. spec은 목표 요구사항도 포함하며, 완료 여부는 tasks에서 구분한다.
+평가 도구(합성 열화 세트 제외), 필터·판단 신호, 기존 자체 루프 에이전트, 비교군과 실험 실행·분석 도구가 구현되어 있다. 자체 루프의 게이트웨이 경유 Gemini train 예비 실행 기록이 있으나, OpenHands로 대체할 OCR-ACI는 미구현이며 B 조건 파일럿·여러 LLM·에이전트 비교·새 ablation과 본 실험은 수행 전이다. DocRes의 본 실험 추론과 합성 열화 세트도 수행 전이다. 완료 여부는 [tasks.md](tasks.md), 예비 결과의 범위는 [proposal.md](proposal.md#현재-확인된-결과와-한계)에서 구분한다.
 
 코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [agent/](../ocragent/agent/), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
 

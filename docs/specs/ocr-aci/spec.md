@@ -1,0 +1,106 @@
+# OCR-ACI 요구사항 v0.3
+
+### Requirement: AciOpenHandsSpecialization
+OCR-ACI 실행 체계는 SHALL B·C에 같은 LLM·CodeActAgent·공통 실행 설정을 적용하고 C에만 OCR-ACI 도구 패키지·지침·전문 이미지를 추가한다.
+
+#### Scenario: 전문화 조건의 격리
+- GIVEN B는 OpenHands agent이고 C는 OpenHands agent + OCR-ACI이다
+- WHEN 같은 사진에 대해 B·C를 실행한다
+- THEN 같은 모델·temperature 0·최대 턴·웹 브라우징 및 MCP 끔·과제문을 적용하며 B 컨테이너에는 OCR-ACI 코드·지침을 두지 않는다
+
+### Requirement: AciPhotoObservation
+사진 보기 도구는 SHALL 사진의 줄 몽타주 이미지와 현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환한다.
+
+#### Scenario: 정답 없는 사진 관찰
+- GIVEN 같은 사진의 줄 이미지와 초기 또는 현재 최고 상태의 공통 OCR 결과가 있다
+- WHEN 사진 보기 도구를 호출한다
+- THEN 줄 몽타주와 그에 대응하는 OCR 텍스트·신뢰도 및 사용 가능한 필터·파라미터 목록을 반환한다
+
+### Requirement: AciPlanAction
+계획 시도 도구는 SHALL 허용 도구·3수준 파라미터·최대 3단계 조합을 검사하고 유효 계획의 전처리·공통 OCR·판단 점수·유지 또는 복구 결과를 구조화하여 반환한다.
+
+#### Scenario: 계획 단위 실행
+- GIVEN 원본 줄 이미지와 유효한 전체 전처리 계획이 있다
+- WHEN 계획 시도를 요청한다
+- THEN 원본에 계획을 적용하고 공통 OCR 및 판단 점수와 유지·복구 결과를 대응하는 구조화 피드백으로 반환한다
+
+#### Scenario: 허용되지 않은 계획 거부
+- GIVEN 알 수 없는 도구·파라미터 수준, 3단계 초과 또는 형식 오류가 있는 계획이다
+- WHEN 계획 시도를 요청한다
+- THEN 전처리와 OCR을 실행하지 않고 제약 위반의 오류 피드백을 반환한다
+
+### Requirement: AciSignalRollback
+OCR-ACI는 SHALL 판단 신호가 개선된 상태만 유지하고 개선되지 않은 시도는 이전 보존 상태로 rollback하며 VLM의 주관적 개선 판단으로 이를 바꾸지 않는다.
+
+#### Scenario: 개선되지 않은 상태 복구
+- GIVEN 이전 상태와 새 시도의 OCR 결과·판단 점수가 있다
+- WHEN 확정된 점수 비교 규칙에서 개선되지 않았다고 판정한다
+- THEN 이전 계획·이미지·줄별 OCR 결과·신호·점수의 대응을 복구하고 VLM이 개선되었다고 설명해도 새 상태를 유지하지 않는다
+
+#### Scenario: 개선 상태 유지
+- GIVEN 새 시도가 판단 신호에서 개선된 것으로 판정된다
+- WHEN 유지·복구를 결정한다
+- THEN 새 계획·이미지·OCR 결과·신호·점수를 대응하는 상태로 유지한다
+
+### Requirement: AciHistorySummary
+상태·이력 조회 도구는 SHALL 현재 최고 상태와 시도 요약만 반환하고 이미 시도한 계획은 OCR 없이 무개선으로 처리한다.
+
+#### Scenario: 요약된 상태 조회
+- GIVEN 현재 최고 상태와 여러 계획의 시도 기록이 있다
+- WHEN 상태·이력 조회를 요청한다
+- THEN 현재 최고 상태와 시도별 계획·점수·유지 또는 복구 요약을 반환하고 전체 관찰을 누적해 반환하지 않는다
+
+#### Scenario: 같은 계획 재시도
+- GIVEN 동일한 계획이 이미 시도 이력에 있다
+- WHEN 그 계획을 다시 시도한다
+- THEN OCR을 추가 호출하지 않고 무개선으로 기록한다
+
+### Requirement: AciTermination
+OCR-ACI는 SHALL 예산 도달·개선 정체·허용 형식 오류 횟수 초과 또는 제출 시 탐색을 종료하고 최고 판단 점수 상태를 확정한다.
+
+#### Scenario: 예산 또는 정체로 종료
+- GIVEN 검증에서 고정한 계획 평가 예산·정체·형식 오류 규칙이 있다
+- WHEN 예산에 도달하거나 개선 정체 또는 허용 형식 오류 횟수 초과가 발생한다
+- THEN 추가 탐색을 종료하고 최고 판단 점수 상태를 확정하며 동점이면 먼저 도달한 상태를 유지한다
+
+#### Scenario: 에이전트의 제출
+- GIVEN 보존된 최고 판단 점수 상태가 있다
+- WHEN 제출 도구를 호출한다
+- THEN 최고 상태의 전처리 결과를 확정하여 실행기에 제출한다
+
+### Requirement: AciPhotoPolicy
+OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전처리 계획을 결정하고 그 사진의 모든 대상 줄에 같은 계획을 적용한다.
+
+#### Scenario: 사진 단위 OpenHands 과제
+- GIVEN photo_id가 같은 B-MOD 줄 이미지들이 있다
+- WHEN 사진 한 장을 OpenHands 과제 하나로 처리한다
+- THEN 원본 페이지 사진 없이 줄 묶음으로 결정하며 모든 대상 줄에 같은 필터 순서와 파라미터를 적용한다
+
+### Requirement: AciGroundTruthIsolation
+에이전트 실행 체계는 SHALL B·C 컨테이너의 평가 데이터를 해당 사진의 줄 이미지로 제한하고 정답·전사 목록·다른 사진·보정 결과·trajectories를 격리한다.
+
+#### Scenario: 컨테이너에서 정답 접근 차단
+- GIVEN 평가 정답과 보정·평가 산출물이 컨테이너 밖에 있다
+- WHEN B 또는 C의 사진 과제를 시작한다
+- THEN 해당 사진의 줄 이미지만 제공하고 정답 파일·B-MOD 목록·다른 사진·보정 결과·trajectories는 이미지나 마운트에서 접근할 수 없게 한다
+
+### Requirement: AciSubmissionScoring
+에이전트 평가 실행기는 SHALL 인식 텍스트 대신 전처리 결과를 제출받아 모든 조건에 같은 OCR 엔진 인스턴스로 채점하고 미제출·시간 및 턴 초과의 해당 줄을 누락으로 처리한다.
+
+#### Scenario: 전처리 결과 공통 채점
+- GIVEN 같은 OCR 설정과 평가 대상 및 제출된 계획 또는 줄별 전처리 이미지가 있다
+- WHEN A·B·C의 최종 예측을 생성한다
+- THEN 실행기가 공통 OCR로 인식하며 VLM이 직접 쓴 전사는 예측으로 받지 않고 contract C6으로 채점한다
+
+#### Scenario: 제출 실패의 삭제 오류
+- GIVEN 제출이 없거나 시간·턴 한도를 넘긴 사진 과제가 있다
+- WHEN 최종 평가를 집계한다
+- THEN 해당 줄을 빈 예측의 삭제 오류로 포함하고 제출 완료율을 별도로 보고한다
+
+### Requirement: AciRunRecord
+에이전트 실행기는 SHALL 사진별 모델 ID·실험 날짜·OpenHands 버전·조건·실행 설정·종료 상태·턴·프롬프트 토큰(캐시 포함)·시간·OCR 및 VLM 호출 수를 기록한다.
+
+#### Scenario: 실행 재현과 비용 기록
+- GIVEN B 또는 C의 사진 과제가 성공·실패·한도 초과 중 하나로 끝났다
+- WHEN 실행 기록을 저장한다
+- THEN 모델·버전·조건·설정과 종료 상태 및 턴·토큰·시간·호출 수를 남겨 실패 과제도 비용과 제출 완료율 집계에 포함한다

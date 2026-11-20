@@ -1,8 +1,8 @@
-# 전체 구현 체크리스트 v0.2
+# 전체 구현 체크리스트 v0.3
 
-기준일은 2026-10-30이다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
+기준일은 2026-11-20이다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
 
-작업 순서는 evaluation → filter-tools → judgment-signals → vlm-agent → baselines → experiments이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 모든 capability에 의존한다. 미정 값은 구현 시 확정해 design에 기록한다.
+작업 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 모든 capability에 의존한다. 미정 값은 구현 시 확정해 design에 기록한다. 기존 `[x]`는 기존 경로에서 확인한 범위이며 새 OpenHands 통합의 완료를 뜻하지 않는다.
 
 ## 1. evaluation
 
@@ -31,13 +31,20 @@
 - [x] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
 - [x] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
 
-## 4. vlm-agent
+## 4. ocr-aci
 
-- [ ] Gemini 모델 ID를 확정하고 temperature 0의 인식·필터 계획 및 모델·실험 날짜 기록을 구현한다. (근거: AgentPlanningContext)
-- [x] 인식·스케줄링·실행·반성·재스케줄링·종료를 잇는 상태 전이를 구현한다. (근거: AgentExecutionCycle)
-- [x] 판단 신호의 개선 여부로 상태를 유지·복구하고 이미지·이력·OCR·점수의 대응이 보존되는지 확인한다. (근거: AgentSignalRollback)
-- [x] OCR 호출 예산·정체·동점 규칙을 확정하고 종료 시 최고 판단 점수 결과를 반환하게 한다. (근거: AgentTermination)
-- [x] B-MOD 줄 묶음의 VLM 입력·점수 집계를 확정하고 사진별 동일 전처리를 구현·확인한다. (근거: AgentPhotoPolicy)
+기존 자체 루프로 구현했던 상태 전이·복구·종료·사진별 계획은 새 OCR-ACI의 완료로 치지 않는다. 아래는 모두 구현 전이다.
+
+- [ ] OpenHands 버전·최대 턴·시간 제한·B의 필터 코드 제공 여부를 확정하고, B·C의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 C 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
+- [ ] 줄 몽타주·현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환하는 사진 보기 도구를 구현·검증한다. (근거: AciPhotoObservation)
+- [ ] 계획 전체 검증과 전처리·공통 OCR·판단 점수·유지/복구 피드백을 구현하고 잘못된 도구·수준·길이·형식은 OCR 없이 거부하는지 확인한다. (근거: AciPlanAction)
+- [ ] 판단 신호 개선 시만 상태를 유지하고 계획·이미지·OCR·점수의 대응을 복구하며 VLM 설명으로 판정을 바꾸지 않는지 확인한다. (근거: AciSignalRollback)
+- [ ] 최고 상태·시도 요약 조회와 이미 시도한 계획의 OCR 없는 무개선 처리를 구현·검증한다. (근거: AciHistorySummary)
+- [ ] 검증에서 고정한 평가 예산·정체·오류 한도 및 제출에 따른 최고 상태 확정과 동점 규칙을 ACI 도구 내부에 구현·검증한다. (근거: AciTermination)
+- [ ] 사진 1장당 OpenHands 과제 1개로 실행하고 같은 사진의 모든 대상 줄에 같은 전처리 계획을 적용하는지 확인한다. (근거: AciPhotoPolicy)
+- [ ] B·C 컨테이너에 해당 사진의 줄 이미지만 제공하고 정답·전사 목록·다른 사진·보정 결과·trajectories 접근을 격리·확인한다. (근거: AciGroundTruthIsolation)
+- [ ] 전처리 결과 제출 형식을 확정하고 텍스트 직접 제출 차단·공통 OCR 채점·미제출 및 시간/턴 초과의 누락 채점·제출 완료율 보고를 구현·검증한다. (근거: AciSubmissionScoring)
+- [ ] 사진별 모델 ID·실험 날짜·OpenHands 버전·조건·설정·종료 상태·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 실패 과제까지 기록한다. (근거: AciRunRecord)
 
 ## 5. baselines
 
@@ -50,10 +57,13 @@
 
 ## 6. experiments
 
-- [ ] 데이터 세트·엔진·B-MOD 난이도별 RQ1 비교와 Oracle 상한 보고를 수행한다. (근거: ExperimentRqOne)
+- [ ] 데이터 세트·엔진·B-MOD 난이도별 비에이전트 참고 비교와 Oracle 상한 보고를 RQ1로 수행한다. (근거: ExperimentRqOne)
 - [ ] 고정한 판단 신호와 실제 오류율의 관계 및 열화·엔진별 한계를 RQ2로 분석한다. (근거: ExperimentRqTwo)
-- [ ] 반성 없는 1회 결정과 OCR 피드백 없는 이미지 전용 ablation을 수행한다. (근거: ExperimentAblations)
-- [ ] 오픈 VLM 교체 실험을 수행할지 결정하고 수행 시 모델·설정과 별도 결과를 남긴다. (근거: ExperimentAblations)
-- [ ] 사진·줄 단위와 시간 측정 범위를 확정하고 OCR·VLM 호출 수 및 처리 시간을 보고한다. (근거: ExperimentCostReport)
+- [ ] 반복 횟수·paired 검정 방법을 확정하고 B-MOD valid 사진 200장(seed 0)에서 같은 LLM의 A·B·C 정확도·제출 완료율·효율을 사진별로 대응해 비교한다. (근거: ExperimentAciComparison)
+- [ ] C−feedback·C−rollback·C−discrete·C−history를 구현하고 검증에서 자유 파라미터·검사 완화 세부를 고정한 뒤 전체 C와 각각 비교한다. (근거: ExperimentAblations)
+- [ ] 여러 비전 입력 지원 LLM 목록을 확정하고 각 모델의 A·B·C 비교와 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
+- [ ] B 외 다른 범용 에이전트 목록·실행 설정을 확정하고 같은 대상·OCR의 정확도·제출 완료율·효율 및 실행 조건 차이를 보고한다. (근거: ExperimentAgentComparison)
+- [ ] 본 실험 전에 train 검증 분할에서 B 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
+- [ ] 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
 - [ ] 무처리보다 악화된 사례를 열화·엔진·필터·판단 신호 이력으로 분석한다. (근거: ExperimentFailureAnalysis)
-- [ ] 검증에서 설정을 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
+- [ ] 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
