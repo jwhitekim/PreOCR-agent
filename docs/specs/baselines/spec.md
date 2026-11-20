@@ -22,6 +22,11 @@ Bui 등 기준선은 SHALL CNN이 이미지별로 공통 필터 목록 중 한 �
 - WHEN 평가 이미지를 처리한다
 - THEN CNN이 선택한 한 가지 전처리를 적용하고 테스트 정답 없이 OCR을 수행한다
 
+#### Scenario: Tesseract용 학습과 설정 저장
+- GIVEN Tesseract를 평가 범위에 포함하기로 결정했고 테스트와 분리된 train 검증 데이터가 있다
+- WHEN Tesseract OCR로 후보 라벨을 생성하고 Bui CNN을 학습한다
+- THEN 해당 엔진용 가중치·설정·분할·seed·학습 기록을 저장하고 공통 평가에 로딩되는지 확인한다
+
 ### Requirement: BaselineDocResRestoration
 DocRes 기준선은 SHALL 공개 코드와 가중치를 사용한 문서 복원 결과를 공통 OCR 평가에 연결하고 사용 버전·가중치·적용 설정을 기록한다.
 
@@ -29,6 +34,11 @@ DocRes 기준선은 SHALL 공개 코드와 가중치를 사용한 문서 복원 
 - GIVEN 연구 범위에 맞는 적용 설정과 공개 DocRes 코드·가중치가 준비되어 있다
 - WHEN 공통 평가 입력을 복원한다
 - THEN 복원 결과를 같은 OCR 설정으로 평가하고 재현에 필요한 적용 정보를 남긴다
+
+#### Scenario: 실제 복원 추론 점검
+- GIVEN 공개 DocRes 코드·가중치와 선택 엔진의 설정 및 train 검증 입력이 준비되어 있다
+- WHEN 실제 복원과 공통 OCR을 실행한다
+- THEN 줄별 출력 대응과 예측·지표·버전·가중치·설정 기록을 확인하고 소스 검사만으로 실제 추론 통과를 대신하지 않는다
 
 ### Requirement: BaselineOracleBound
 Oracle은 SHALL 테스트 일부에서 정답으로 평가한 탐색 후보 중 최상 조합을 선택하고 해당 탐색 범위 안의 성능 상한으로 보고한다.

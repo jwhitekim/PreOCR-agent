@@ -9,7 +9,7 @@
 3. [docs-rules.md](docs-rules.md): 문서를 어디에 쓰고 어떻게 연결할지 정한 규칙.
 4. [capability별 spec.md](#capability와-의존관계): 시스템이 충족할 요구사항과 시나리오.
 5. [design.md](design.md): 여러 capability에 걸친 기술 결정과 미정 사항.
-6. [tasks.md](tasks.md): 요구사항 이름을 근거로 연결한 전체 구현 체크리스트.
+6. [tasks.md](tasks.md): 전체 체크리스트와 병렬 작업 계획(W0–W6). 작업 배정은 이 문서에서 시작한다.
 
 ## capability와 의존관계
 
@@ -21,8 +21,9 @@
 | 4 | [ocr-aci](specs/ocr-aci/spec.md) | OpenHands CodeActAgent + OCR-ACI 도구 패키지·지침·런타임, 판단 신호 기반 유지·복구 | evaluation, filter-tools, judgment-signals |
 | 5 | [baselines](specs/baselines/spec.md) | 무처리, 고정 파이프라인, Bui 등, DocRes, Oracle | evaluation, filter-tools |
 | 6 | [experiments](specs/experiments/spec.md) | RQ1/RQ2, A·B·C, 여러 LLM·에이전트, ACI ablation, 비용·실패 분석 | 앞의 모든 capability |
+| 7 | [deliverables](specs/deliverables/spec.md) | 관찰·원칙·구현·실험을 연결한 논문과 프로젝트 발표 pptx | experiments |
 
-주 구현 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments이다. baselines는 evaluation과 filter-tools만 갖추면 별도로 진행할 수 있다.
+기능 의존에 따른 구현·작성 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments → deliverables이다. 실제 착수는 W0의 선행 검증·해당 사용자 결정·공통 API 확정 후 W1·W2·W3 등을 나눠 진행한다. baselines는 evaluation과 filter-tools만 갖추면 별도로 진행할 수 있다.
 
 ## 현재 상태와 근거
 
@@ -31,3 +32,10 @@
 코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [agent/](../ocragent/agent/), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
 
 연구 내용의 원문은 제안서 docx(2026-10-13 제출본에 B-MOD 반영)이며, 저장소에는 포함하지 않는다.
+
+
+## 작업을 맡기 전
+
+[design.md 7절](design.md#7-미정-사항)의 사용자 결정과 [9절](design.md#9-작업-간-인터페이스와-검증-인계)의 API 인계 상태를 확인한 뒤 tasks의 파일 소유권·완료 조건을 따른다. OpenHands 이미지 전달은 미검증이며 자체 루프의 비전 지원으로 대체 확인하지 않는다. 실패 유형·원칙은 파일럿 전의 후보이다.
+
+로컬 references/ 폴더(저장소 미포함)는 이전 논문·포스터 참고용이며 git에 커밋하지 않는다. 문서에서 이 폴더의 파일 링크를 배포하지 않는다.

@@ -41,7 +41,7 @@ B-MOD 로더는 SHALL train/valid/test의 easy/medium/hard 목록에서 줄 ID·
 - THEN 공백을 정리한 문자열을 사용하고 대소문자나 문장부호 차이는 오류 계산에 남긴다
 
 ### Requirement: EvaluationCorpusMetrics
-지표 계산기는 SHALL 줄별 문자·단어 Levenshtein 오류 수를 합산한 뒤 전체 정답 문자·단어 수로 나누어 난이도별 및 전체 CER/WER과 집계 수를 반환한다.
+지표 계산기는 SHALL contract C6에 따라 줄별 문자·단어 Levenshtein 오류 수를 합산한 뒤 전체 정답 문자·단어 수로 나누어 난이도별 및 전체 CER/WER과 집계 수를 반환하며 평가 방법을 B-MOD 공식 절차와 동일하다고 설명하지 않는다.
 
 #### Scenario: 전체 정답 수로 집계
 - GIVEN 길이가 다른 정답 줄과 예측이 여러 난이도에 있다
@@ -57,6 +57,11 @@ B-MOD 로더는 SHALL train/valid/test의 easy/medium/hard 목록에서 줄 ID·
 - GIVEN rapidfuzz를 사용할 수 없는 환경이다
 - WHEN 편집 거리를 계산한다
 - THEN 동적 계획법으로 동일한 Levenshtein 거리를 계산한다
+
+#### Scenario: 지표와 평가 절차의 출처 구분
+- GIVEN CER/WER 지표와 contract C6의 자체 평가 정의를 사용한다
+- WHEN 지표 모듈 설명을 작성한다
+- THEN B-MOD는 지표 참고로 구분하고 공식 평가 절차 전체를 따르는 것으로 표기하지 않는다
 
 ### Requirement: EvaluationMissingPredictions
 지표 계산기는 SHALL 예측 키가 없는 줄을 빈 문자열로 채점하고 누락 수에 포함하며 키가 있는 빈 출력과 구분한다.
@@ -118,6 +123,11 @@ OCR 결과 객체는 SHALL 텍스트와 신뢰도 목록을 제공하고 평균 
 - WHEN run을 실행한다
 - THEN OCR 실행 전에 공식 평가 서버 사용을 안내하고 중단한다
 
+#### Scenario: 예측 파일 형식 설명
+- GIVEN predictions.txt가 줄마다 파일명과 전사를 저장한다
+- WHEN 실행기와 저장 형식의 설명을 작성한다
+- THEN filename transcription per line으로 설명하고 B-MOD 공식 제출 형식이라는 근거 없는 주장을 하지 않는다
+
 ### Requirement: EvaluationPredictionScoring
 재채점기는 SHALL 정답이 있는 split의 파일명·전사 형식 예측을 읽어 기본적으로 전체 줄을 채점하고 선택적으로 예측에 있는 줄만 채점하거나 JSON을 저장한다.
 
@@ -138,3 +148,12 @@ OCR 결과 객체는 SHALL 텍스트와 신뢰도 목록을 제공하고 평균 
 - GIVEN 정답 텍스트와 좌표를 확보할 수 있는 arXiv PDF가 있다
 - WHEN 렌더링과 열화 합성 및 평가 세트 구성을 수행한다
 - THEN 수식·표·캡션을 제외한 본문을 사용하고 같은 원본과 열화 변형을 검증·테스트에 나누어 넣지 않으며 OCR 결과를 정답 줄에 대응시킨다
+
+
+### Requirement: EvaluationSyntheticScope
+합성 세트 작업은 SHALL 이번 연구의 생성 여부를 사용자 결정으로 기록하고 포함 결정 후에만 의존 구현을 시작하며 제외 결정 시 기존 요구사항과 보고 범위의 정합성을 명시한다.
+
+#### Scenario: 합성 세트 범위 결정 대기
+- GIVEN 이번 연구의 합성 세트 생성 여부는 사용자 결정 필요이다
+- WHEN 합성 세트 작업을 배정한다
+- THEN 결정 전에는 생성·평가를 시작하지 않고 포함 시 원본 단위 분리와 평가 계획을 확정하며 제외 시 기존 합성 요구를 충족으로 표시하지 않고 RQ1 보고 범위와 미충족 항목을 정리한다

@@ -40,5 +40,5 @@ tasks는 capability별 섹션으로 나눈다. 모든 체크리스트 항목 끝
 문서 형식은 다음 명령으로 확인한다. 이 검사는 코드와의 의미 일치나 작업 완료 여부를 대신 검증하지 않는다.
 
 ```bash
-bash ~/.claude/skills/spec-docs/scripts/check-spec.sh docs/
+bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/
 ```

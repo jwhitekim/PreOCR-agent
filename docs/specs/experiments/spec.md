@@ -36,7 +36,7 @@ Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history�
 모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 A·B·C를 비교하고 모델 ID·실행 설정을 기록한다.
 
 #### Scenario: 필수 여러 LLM 비교
-- GIVEN 모델 목록은 미정, 구현 시 확정하며 선택 모델이 비전 입력을 지원한다
+- GIVEN 모델 목록은 사용자 결정 필요이며 선택 후 모델별 비전 전달을 검증한다
 - WHEN 검증에서 설정을 고정한 뒤 모델별 실험을 수행한다
 - THEN 여러 모델 각각에서 B·C를 같은 모델·공통 설정으로 비교하고 LLM 비의존 A 결과와 모델 ID·설정을 함께 보고한다
 
@@ -44,7 +44,7 @@ Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history�
 에이전트 비교 실험은 SHALL B 외 다른 범용 에이전트와 OCR-ACI 제안 시스템을 같은 평가 대상과 OCR 설정에서 비교한다.
 
 #### Scenario: 다른 범용 에이전트 비교
-- GIVEN 추가 에이전트 목록·실행 설정은 미정, 구현 시 확정한다
+- GIVEN 추가 에이전트 목록은 사용자 결정 필요이며 실행 설정은 검증으로 확정한다
 - WHEN 추가 에이전트와 C를 비교한다
 - THEN 사용 LLM·에이전트·버전·설정을 명시하고 CER/WER·제출 완료율·효율 지표 및 실행 조건 차이를 보고한다
 
@@ -84,3 +84,44 @@ Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history�
 - GIVEN valid easy 일부 255줄의 무처리 예비 결과를 인용한다
 - WHEN 결과 문서나 보고서를 작성한다
 - THEN EasyOCR CER 24.1%·WER 51.3%와 Tesseract CER 37.0%·WER 43.8%를 작은 표본의 예비치로 표시하고 본 실험 성능으로 일반화하지 않는다
+
+
+### Requirement: ExperimentEngineScope
+실험 계획은 SHALL A·B·C·ablation 전체를 두 OCR 엔진에서 실행할지를 사용자 결정으로 기록한 뒤 엔진별 실행 행렬을 확정하고 결과를 엔진별로 구분한다.
+
+#### Scenario: 엔진 범위 확정
+- GIVEN 두 엔진의 구현과 설정은 있으나 전체 조건의 두 엔진 실행 여부는 사용자 결정 필요이다
+- WHEN 실험 범위와 예산을 확정한다
+- THEN 결정 전에는 엔진별 전체 실행을 시작하지 않고 결정 후 포함 엔진·조건을 기록하며 contract C3에 따라 설정과 결과를 엔진별로 구분한다
+
+### Requirement: ExperimentManifestMigration
+실험 실행 체계는 SHALL B-MOD valid 공통 사진 200장·seed 0과 사용자 선택 모델·엔진·비교 에이전트·A·B·C·네 ablation을 표현하고 실행 식별자에 맞춰 재개를 판정한다.
+
+#### Scenario: 공통 대상과 독립 실행 경로
+- GIVEN 사용자 결정과 공통 인터페이스 및 고정한 검증 설정이 있다
+- WHEN 실험 설정을 개편하고 실행 또는 재개한다
+- THEN 같은 200장 ID 목록을 사용하고 조건·모델·엔진·반복·설정별 경로와 식별자로 완료를 확인하며 다른 실행의 metrics.json 존재만으로 건너뛰지 않는다
+
+### Requirement: ExperimentAnalysisMigration
+실험 분석기는 SHALL 개편된 기록에서 report·failures·rq2를 생성하고 턴·캐시 포함 토큰·시간·호출 수·제출 완료율·사진 단위 paired 검정과 실패 과제의 누락을 집계한다.
+
+#### Scenario: 새 실행 기록의 분석
+- GIVEN 성공·실패·미제출·시간 또는 턴 초과 과제를 포함한 공통 사진 집합의 실행 기록이 있다
+- WHEN 보고서·실패 분석·고정 신호 RQ2 분석을 수행한다
+- THEN 실패 과제도 분모·삭제 오류·비용에 포함하고 같은 사진끼리 대응해 비교하며 조건·모델·엔진과 subset·seed 및 검정 방법을 구분 보고한다
+
+### Requirement: ExperimentWorkstreamHandoff
+작업 체계는 SHALL 작업 묶음마다 입력·선행 결정·담당 파일·산출물·검증·완료 조건을 정하고 같은 파일의 동시 수정과 미확정 경계에 의존한 실행을 막는다.
+
+#### Scenario: 병렬 작업 배정과 정지
+- GIVEN W0–W6의 담당 경계와 공통 API 인계 기록이 있다
+- WHEN 여러 담당자가 작업하거나 예상과 다른 출력·미정 사항 충돌을 만난다
+- THEN 결정과 검증이 끝난 독립 작업만 진행하고 같은 파일은 한 담당자만 수정하며 충돌한 의존 작업은 중지·보고 후 경계를 갱신해 재개한다
+
+### Requirement: ExperimentIntegrationVerification
+통합 검증은 SHALL 기존 단위 테스트와 새 ACI·런타임·실험 경계 검증 및 실제 실행 점검을 구분해 수행하고 명령·결과·산출물과 미검증 범위를 남긴다.
+
+#### Scenario: 완료 판정의 검증 근거
+- GIVEN 해당 작업의 구현과 실제 존재하는 테스트 경로 및 실행 입력이 준비되어 있다
+- WHEN 작업 완료와 전체 통합을 판정한다
+- THEN 테스트 수집을 테스트 통과로 보지 않고 단위 테스트·실제 이미지 전달·제출 실패 처리·공통 OCR·DocRes 추론을 각각 검증해 결과와 미완료 사유를 기록한다

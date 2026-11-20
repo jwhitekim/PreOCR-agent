@@ -2,7 +2,59 @@
 
 기준일은 2026-11-20이다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
 
-작업 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 모든 capability에 의존한다. 미정 값은 구현 시 확정해 design에 기록한다. 기존 `[x]`는 기존 경로에서 확인한 범위이며 새 OpenHands 통합의 완료를 뜻하지 않는다.
+작업 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments → deliverables이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 앞선 다섯 capability에, deliverables는 experiments에 의존한다. 미정 값은 구현 또는 작성 시 확정해 design에 기록한다. 기존 `[x]`는 기존 경로에서 확인한 범위이며 새 OpenHands 통합의 완료를 뜻하지 않는다.
+
+## 병렬 작업 계획
+
+W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다. 이후 W1·W2·W3를 서로 다른 파일에서 동시에 진행할 수 있다. W4는 선택 엔진과 검증 설정이 준비되면 독립 진행하고 W5는 합성 세트 포함 결정 후 착수한다. W6의 2·3절은 파일럿 후, 4절과 최종 발표는 실험 결과 후에 완성한다. 결정이나 기술 전제에 의존하지 않는 읽기·점검은 먼저 할 수 있다.
+
+### 작업 묶음과 파일 소유권
+
+목표 디렉터리는 design 0절의 후보이며 아직 없다. W0는 실제 경로와 새 테스트 파일명을 design 9절에 확정한 후 배정한다. 아래 경계 밖의 수정은 소유권 이관 후 수행하며 같은 파일을 동시에 수정하지 않는다. 모든 묶음의 docs 변경은 W0가 취합한다.
+
+| 묶음 | 담당 파일·디렉터리 경계 | 선행 조건 | 산출물·완료 판정 |
+| --- | --- | --- | --- |
+| W0 선행 검증·결정·통합 | docs 전체의 단일 작성자, 선행 검증 기록. 구현 파일은 이관 없이 수정하지 않음 | 상위 계약·현황 읽기, 사용자 선택 수집 | design 7절 결정 기록·9절 확정 API, 실제 비전 전달 근거, 파일 소유권과 검증 명령 인계 |
+| W1 OCR-ACI 도구 | 목표 `ocraci/`, 기존 `ocragent/tools/filters.py`·`ocragent/agent/signals.py`·`ocragent/agent/agent.py`·`ocragent/run/calibrate.py`·`config/agent/`·`config/judgment/`, `tests/test_agent.py`·`tests/test_filters.py`·`tests/test_signals.py`와 배정된 새 도구 테스트 | W0 비전 전달 통과·API 확정. 기존 경로 정리는 자체 루프 정책 후 | 상태·복구·종료·사진별 동일 계획과 네 ablation 구현, 도구 단위 검증과 인계 기록 |
+| W2 런타임·실행기 | 목표 `runtime/`·`microagent/`·`agent_runner/`, `ocragent/agent/models.py`·`ocragent/run/run_agent.py`·`pyproject.toml`, 배정된 새 런타임 테스트 | W0 비전 전달·제출 API·B 코드 제공 정책. W1과는 확정 API로 병렬 개발 | B·C 이미지·설정·정답 격리·제출 수집, 시간/턴 초과·공통 OCR 통합 점검 |
+| W3 실험·평가 도구 | `ocragent/run/experiment.py`·`ocragent/run/metrics.py`·`ocragent/run/evaluate.py`·`ocragent/environment/`, `config/experiments/`, `tests/test_experiment.py`·`tests/test_metrics.py` | 설정·기록 API 후 구조·시험 작성. 본 실행은 W1·W2 통합·사용자 선택·검증 고정 후 | 공통 200장 ID·실행 행렬, 식별자별 기록, report·failures·rq2·paired 검정과 통합 결과 |
+| W4 비교군 보완 | `ocragent/baselines/`, `ocragent/run/run_baseline.py`, `config/baselines/`, `tests/test_baselines.py` | 선택 엔진과 train 검증 입력. W1 공통 도구는 읽기만 | Tesseract Bui의 조건부 학습·설정, DocRes 실제 추론, 같은 OCR 설정 점검 |
+| W5 합성 세트 | 새 합성 생성·로딩 모듈·설정·테스트만 배정. 기존 bmod·엔진·지표 수정은 W3와 소유권 이관 후 | 합성 포함 결정·원본 분리·평가 API | 원본별 분할·열화·줄 대응·동일 지표 검증. 실제 산출물·명령은 배정 시 확정 |
+| W6 논문·발표 | 사용자 결정 후 배정한 원고·그림·pptx 경로. docs 수정은 W0에 인계 | 파일럿·원칙 후 초안, 본 실험 후 결과·한계, 투고·발표 조건 후 최종본 | deliverables 요구사항과 수치 대조, 확정 경로의 논문·발표 인계 |
+
+### 검증 명령과 기록
+
+경로는 저장소 루트 기준이다. 현재 `.venv/bin/python -m pytest --version`은 pytest 8.3.4이며, `.venv/bin/python -m pytest tests/ -q`로 아래 여섯 파일의 99개 테스트가 모두 통과했다(2026-11-20). 새 ACI·런타임·합성 테스트는 아직 없으며 생성 후 W0가 실제 명령을 추가한다.
+
+| 범위 | 현재 실행 가능한 단위 테스트 명령 |
+| --- | --- |
+| W1 기존 도구·신호·자체 루프 | `.venv/bin/python -m pytest tests/test_filters.py tests/test_signals.py tests/test_agent.py -q` |
+| W3 실험·지표 | `.venv/bin/python -m pytest tests/test_experiment.py tests/test_metrics.py -q` |
+| W4 비교군 | `.venv/bin/python -m pytest tests/test_baselines.py -q` |
+| 전체 회귀 | `.venv/bin/python -m pytest tests/ -q` |
+
+기존 테스트만으로 OpenHands·실제 비전·DocRes 추론을 검증했다고 하지 않는다. W2는 실제 이미지 전달·정답 접근 차단·제출·미제출/한도 초과를 점검하고 W3는 실패 포함 지표·재개·paired 집계를 확인한다. DocRes의 최소 경로 점검 예시는 `.venv/bin/python -m ocragent baseline run --method docres --split train --engine easyocr --max-photos 1 --seed 0 --out trajectories/W4/docres_smoke_easyocr`이다. 선택한 엔진별로 수행하며 1장 점검을 본 실험이나 보정 규모로 사용하지 않는다.
+
+실행 기록은 후보 `trajectories/<W번호>/` 아래에 명령·설정·입력 ID·성공/실패·산출물 경로를 남기고 W0에 인계한다. W3 결과 경로는 조건·모델·엔진·반복별로 분리한다. 실제 경로·명령은 API 인계 때 확정하고 W5·W6의 경로는 해당 결정 후 기록한다. 완료는 해당 단위 검증·실제 실행 검증·산출물 존재와 요구사항 충족을 함께 확인한다. 형식 검사는 `bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/`로 수행한다.
+
+### 선행 검증·결정 체크리스트
+
+아래는 모두 W0 담당이다. 미결정·미검증 항목과 연결된 작업은 보류한다. 예상과 다른 출력이나 결정 충돌은 해당 의존 작업을 멈추고 근거·영향을 보고하며, 해결 후 공통 기록을 갱신해 재개한다.
+
+- [ ] 여러 LLM 목록을 사용자에게 확인하고 모델 ID와 결정 날짜를 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
+- [ ] B 외 비교 에이전트 목록을 사용자에게 확인하고 연동·비교 대상을 기록한다. (근거: ExperimentAgentComparison)
+- [ ] A·B·C·ablation 전체의 두 OCR 엔진 실행 여부를 사용자에게 확인하고 선택 범위를 기록한다. (근거: ExperimentEngineScope)
+- [ ] 이번 합성 세트 생성 여부를 사용자에게 확인하고 포함 작업 또는 제외 시 요구사항·RQ1 보고 범위 정합성 작업을 기록한다. (근거: EvaluationSyntheticScope)
+- [ ] B의 기존 필터 모음 코드 제공 여부를 사용자에게 확인하고 공통 이미지의 제공 범위를 기록한다. (근거: AciOpenHandsSpecialization)
+- [ ] 자체 루프 삭제·보존 정책을 사용자에게 확인하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)
+- [ ] 논문 투고처를 사용자에게 확인하고 최종 원고 형식·분량의 적용 시점을 기록한다. (근거: DeliverablePaperStructure)
+- [ ] 제출 제안서 일정 외 발표 날짜·분량·템플릿을 사용자에게 확인한다. (근거: DeliverablePresentationDeck)
+- [ ] 논문·발표 산출물의 저장소 포함 여부를 사용자에게 확인하고 배치 결정을 기록한다. (근거: DeliverableArtifactLocation)
+- [ ] OpenHands CodeActAgent의 IPython/도구 출력 PNG가 실제 모델 요청에 포함되는지 train 몽타주로 검증하고 버전·설정·성공 또는 실패 근거를 기록한다. (근거: AciVisionDeliveryValidation)
+- [ ] 사용자 선택 모델마다 게이트웨이 경유 비전 전달·응답을 검증하고 실패 시 모델을 임의 교체하지 않고 보고한다. (근거: AciVisionDeliveryValidation)
+- [ ] 도구 API·사진/줄 ID·제출·실행 기록·실제 경로를 design 9절에 확정한 뒤 W1·W2·W3에 인계한다. (근거: AciInterfaceAgreement)
+- [x] 기존 전체 단위 테스트를 실제 실행하고 기준 결과와 미검증 범위를 기록한다(2026-11-20, 99개 통과). (근거: ExperimentIntegrationVerification)
+- [ ] 묶음별 실제 담당 파일·출력 경로·새 테스트 명령·완료 조건을 배정하고 충돌 시 정지·인계·재개 기록을 관리한다. (근거: ExperimentWorkstreamHandoff)
 
 ## 1. evaluation
 
@@ -17,7 +69,11 @@
 - [x] 공통 OCR 결과의 신뢰도 목록과 빈 목록 평균 처리를 구현·코드 확인한다. (근거: EvaluationConfidenceOutput)
 - [x] none 실행, 무정답 실행 차단, 이미지 누락 처리와 세 가지 평가 산출물 저장 경로를 구현·코드 확인한다. (근거: EvaluationRunArtifacts)
 - [x] 기존 예측 전체·부분 재채점 및 선택적 JSON 저장 경로를 구현·코드 확인한다. (근거: EvaluationPredictionScoring)
-- [ ] arXiv 본문 줄 추출·Augraphy 합성·로딩·원본 단위 분리·OCR 줄 대응을 구현하고 같은 지표로 평가되는지 검증한다. (근거: EvaluationSyntheticDataset)
+- [ ] W5: 합성 세트 포함 결정 후 arXiv 본문 줄 추출·Augraphy 합성·로딩·원본 단위 분리·OCR 줄 대응을 구현하고 같은 지표로 평가되는지 검증한다. (근거: EvaluationSyntheticDataset)
+
+- [ ] W3: metrics.py의 B-MOD 평가 절차 준수 docstring을 지표 참고와 contract C6의 자체 정의로 정정한다. (근거: EvaluationCorpusMetrics)
+- [ ] W3: evaluate.py의 공식 제출 형식 표현을 filename transcription per line으로 정정한다. (근거: EvaluationRunArtifacts)
+- [ ] W3: 평가·지표 회귀 테스트를 실행·보완하고 공통 100장/200장 포함·사진 단위 선택과 누락 채점을 확인한다. (근거: EvaluationPhotoSampling)
 
 ## 2. filter-tools
 
@@ -31,39 +87,66 @@
 - [x] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
 - [x] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
 
+- [ ] W1: 선택 엔진의 판단 신호·필터 설정을 train 검증 파일럿에서 확인·필요 시 재보정하고 테스트 전에 고정 기록한다. (근거: JudgmentCalibration)
+
 ## 4. ocr-aci
 
 기존 자체 루프로 구현했던 상태 전이·복구·종료·사진별 계획은 새 OCR-ACI의 완료로 치지 않는다. 아래는 모두 구현 전이다.
 
-- [ ] OpenHands 버전·최대 턴·시간 제한·B의 필터 코드 제공 여부를 확정하고, B·C의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 C 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
-- [ ] 줄 몽타주·현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환하는 사진 보기 도구를 구현·검증한다. (근거: AciPhotoObservation)
-- [ ] 계획 전체 검증과 전처리·공통 OCR·판단 점수·유지/복구 피드백을 구현하고 잘못된 도구·수준·길이·형식은 OCR 없이 거부하는지 확인한다. (근거: AciPlanAction)
-- [ ] 판단 신호 개선 시만 상태를 유지하고 계획·이미지·OCR·점수의 대응을 복구하며 VLM 설명으로 판정을 바꾸지 않는지 확인한다. (근거: AciSignalRollback)
-- [ ] 최고 상태·시도 요약 조회와 이미 시도한 계획의 OCR 없는 무개선 처리를 구현·검증한다. (근거: AciHistorySummary)
-- [ ] 검증에서 고정한 평가 예산·정체·오류 한도 및 제출에 따른 최고 상태 확정과 동점 규칙을 ACI 도구 내부에 구현·검증한다. (근거: AciTermination)
-- [ ] 사진 1장당 OpenHands 과제 1개로 실행하고 같은 사진의 모든 대상 줄에 같은 전처리 계획을 적용하는지 확인한다. (근거: AciPhotoPolicy)
-- [ ] B·C 컨테이너에 해당 사진의 줄 이미지만 제공하고 정답·전사 목록·다른 사진·보정 결과·trajectories 접근을 격리·확인한다. (근거: AciGroundTruthIsolation)
-- [ ] 전처리 결과 제출 형식을 확정하고 텍스트 직접 제출 차단·공통 OCR 채점·미제출 및 시간/턴 초과의 누락 채점·제출 완료율 보고를 구현·검증한다. (근거: AciSubmissionScoring)
-- [ ] 사진별 모델 ID·실험 날짜·OpenHands 버전·조건·설정·종료 상태·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 실패 과제까지 기록한다. (근거: AciRunRecord)
+- [ ] W2: B 코드 제공 사용자 결정 후 OpenHands 버전·최대 턴·시간 제한을 검증으로 확정하고, B·C의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 C 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
+- [ ] W1: 줄 몽타주·현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환하는 사진 보기 도구를 구현·검증한다. (근거: AciPhotoObservation)
+- [ ] W1: 계획 전체 검증과 전처리·공통 OCR·판단 점수·유지/복구 피드백을 구현하고 잘못된 도구·수준·길이·형식은 OCR 없이 거부하는지 확인한다. (근거: AciPlanAction)
+- [ ] W1: 판단 신호 개선 시만 상태를 유지하고 계획·이미지·OCR·점수의 대응을 복구하며 VLM 설명으로 판정을 바꾸지 않는지 확인한다. (근거: AciSignalRollback)
+- [ ] W1: 최고 상태·시도 요약 조회와 이미 시도한 계획의 OCR 없는 무개선 처리를 구현·검증한다. (근거: AciHistorySummary)
+- [ ] W1: 검증에서 고정한 평가 예산·정체·오류 한도 및 제출에 따른 최고 상태 확정과 동점 규칙을 ACI 도구 내부에 구현·검증한다. (근거: AciTermination)
+- [ ] W1: 사진 1장당 OpenHands 과제 1개로 실행하고 같은 사진의 모든 대상 줄에 같은 전처리 계획을 적용하는지 확인한다. (근거: AciPhotoPolicy)
+- [ ] W2: B·C 컨테이너에 해당 사진의 줄 이미지만 제공하고 정답·전사 목록·다른 사진·보정 결과·trajectories 접근을 격리·확인한다. (근거: AciGroundTruthIsolation)
+- [ ] W2: 전처리 결과 제출 형식을 확정하고 텍스트 직접 제출 차단·공통 OCR 채점·미제출 및 시간/턴 초과의 누락 채점·제출 완료율 보고를 구현·검증한다. (근거: AciSubmissionScoring)
+- [ ] W2: 사진별 모델 ID·실험 날짜·OpenHands 버전·조건·설정·종료 상태·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 실패 과제까지 기록한다. (근거: AciRunRecord)
+
+- [ ] W1: 네 ACI ablation을 구현하고 자유 파라미터·검사 완화 세부를 train 검증에서 고정한 뒤 제거 요소 외 동작이 동일한지 검증·인계한다. (근거: ExperimentAblations)
+- [ ] W1: 상태·rollback 이관을 검증한 뒤 사용자 정책대로 agent.py·기존 agent YAML·자체 루프 테스트를 정리한다. (근거: AciLegacyMigration)
+- [ ] W2: 사용자 정책대로 run_agent.py·모델 백엔드를 이행하고 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration)
+
+- [ ] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 C에서 도구를 import할 수 있으며 B에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
 
 ## 5. baselines
 
 - [x] 기존 none 경로를 전체 공통 비교 절차의 무처리 기준선으로 편입·검증한다. (근거: BaselineUnprocessed)
 - [x] 5단계 고정 파이프라인의 파라미터를 검증셋 평균 CER로 확정하고 모든 이미지에 동일 적용한다. (근거: BaselineFixedPipeline)
-- [x] Bui 등의 CNN 단일 필터 선택을 재구현하고 공통 OCR 평가에 연결한다. (근거: BaselineBuiSelection)
+- [x] EasyOCR 범위에서 Bui 등의 CNN 단일 필터 선택을 재구현하고 YAML·가중치 및 공통 OCR 평가 연결을 확인한다. (근거: BaselineBuiSelection)
 - [x] DocRes 코드·가중치·적용 범위를 확정하고 공통 OCR 평가에 연결한다. (근거: BaselineDocResRestoration)
 - [x] Oracle 부분집합·후보 범위·최상 선택 기준을 확정하고 정답 사용을 Oracle 평가에 격리한다. (근거: BaselineOracleBound)
 - [x] 엔진별 모든 비교군의 OCR 설정과 평가 대상이 같은지 확인한다. (근거: BaselineOcrParity)
 
+- [ ] W4: Tesseract 평가 포함 결정 시 train 검증 데이터로 Bui를 학습하고 bui_tesseract.yaml·.pt와 학습 기록을 저장·로딩 확인한다. 제외 결정이면 미실행 사유를 기록한다. (근거: BaselineBuiSelection)
+- [ ] W4: 비교군 단위 테스트를 실제 실행하고 엔진별 설정·호출 수·정답 격리 경로를 확인한다. (근거: BaselineOcrParity)
+- [ ] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분한다. (근거: BaselineDocResRestoration)
+
 ## 6. experiments
 
-- [ ] 데이터 세트·엔진·B-MOD 난이도별 비에이전트 참고 비교와 Oracle 상한 보고를 RQ1로 수행한다. (근거: ExperimentRqOne)
-- [ ] 고정한 판단 신호와 실제 오류율의 관계 및 열화·엔진별 한계를 RQ2로 분석한다. (근거: ExperimentRqTwo)
-- [ ] 반복 횟수·paired 검정 방법을 확정하고 B-MOD valid 사진 200장(seed 0)에서 같은 LLM의 A·B·C 정확도·제출 완료율·효율을 사진별로 대응해 비교한다. (근거: ExperimentAciComparison)
-- [ ] C−feedback·C−rollback·C−discrete·C−history를 구현하고 검증에서 자유 파라미터·검사 완화 세부를 고정한 뒤 전체 C와 각각 비교한다. (근거: ExperimentAblations)
-- [ ] 여러 비전 입력 지원 LLM 목록을 확정하고 각 모델의 A·B·C 비교와 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
-- [ ] B 외 다른 범용 에이전트 목록·실행 설정을 확정하고 같은 대상·OCR의 정확도·제출 완료율·효율 및 실행 조건 차이를 보고한다. (근거: ExperimentAgentComparison)
-- [ ] 본 실험 전에 train 검증 분할에서 B 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
-- [ ] 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
-- [ ] 무처리보다 악화된 사례를 열화·엔진·필터·판단 신호 이력으로 분석한다. (근거: ExperimentFailureAnalysis)
-- [ ] 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
+- [ ] W3: 데이터 세트·엔진·B-MOD 난이도별 비에이전트 참고 비교와 Oracle 상한 보고를 RQ1로 수행한다. (근거: ExperimentRqOne)
+- [ ] W3: 고정한 판단 신호와 실제 오류율의 관계 및 열화·엔진별 한계를 RQ2로 분석한다. (근거: ExperimentRqTwo)
+- [ ] W3: 반복 횟수·paired 검정 방법을 확정하고 B-MOD valid 사진 200장(seed 0)에서 같은 LLM의 A·B·C 정확도·제출 완료율·효율을 사진별로 대응해 비교한다. (근거: ExperimentAciComparison)
+- [ ] W3: W1이 구현·검증한 C−feedback·C−rollback·C−discrete·C−history를 같은 모델·엔진·사진 집합의 전체 C와 각각 비교한다. (근거: ExperimentAblations)
+- [ ] W3: 사용자 선택과 비전 검증을 마친 여러 LLM으로 각 모델의 A·B·C 비교와 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
+- [ ] W3: 사용자가 선택한 B 외 에이전트의 실행 설정을 검증으로 확정하고 같은 대상·OCR의 정확도·제출 완료율·효율 및 실행 조건 차이를 보고한다. (근거: ExperimentAgentComparison)
+- [ ] W3: 본 실험 전에 train 검증 분할에서 B 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
+- [ ] W3: 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
+- [ ] W3: 무처리보다 악화된 사례를 열화·엔진·필터·판단 신호 이력으로 분석한다. (근거: ExperimentFailureAnalysis)
+- [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
+
+- [ ] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·A·B·C·네 ablation·선택 모델/엔진/에이전트 행렬로 개편하고 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
+- [ ] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. (근거: ExperimentAnalysisMigration)
+- [ ] W3: 실험 단위 테스트를 실행·보완하여 공통 사진 ID·실행 간 출력 격리·실패 포함 집계·서로 다른 설정의 재사용 차단을 검증한다. (근거: ExperimentManifestMigration)
+- [ ] W2·W3: W1·W2 통합 후 train 사진으로 B·C 실제 실행, 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)
+
+## 7. deliverables
+
+- [ ] W6: 논문 2절의 ACI 필요성·관찰 기반 원칙과 3절의 원칙별 OCR-ACI 구현을 나누어 초안을 작성한다. (근거: DeliverablePaperStructure)
+- [ ] W6: train 파일럿 기록으로 2절의 실패 사례와 원칙 이름·개수를 확정하고 관찰하지 않은 실패를 사실로 쓰지 않는지 확인한다. (근거: DeliverableObservedMotivation)
+- [ ] W6: 4절 결과 표·그림에서 각 원칙과 대응 ablation의 정확도·비용 결과를 연결하고 실제 제거 범위에 맞춰 해석한다. (근거: DeliverablePrincipleEvidence)
+- [ ] W6: 판단 신호·비교군 보정과 런타임·버전 세부를 부록에 정리하고 본문의 원칙·도구 설명과 구분한다. (근거: DeliverablePaperStructure)
+- [ ] W6: 200장 subset·seed·모델 목록·묶음 비교와 구성요소 제거 범위의 한계를 논문에 명시한다. (근거: DeliverableReportedLimits)
+- [ ] W6: 사용자에게 확정받은 발표 날짜·분량·템플릿을 적용하고 논문과 같은 논리·수치의 프로젝트 발표 pptx를 작성·대조한다. (근거: DeliverablePresentationDeck)
+- [ ] W6: 사용자 저장소 포함 결정 후 실제 원고·그림·pptx 경로와 재현·인계 방법을 확정하고 references/를 커밋하거나 배포 링크로 참조하지 않는지 확인한다. (근거: DeliverableArtifactLocation)
