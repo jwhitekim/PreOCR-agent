@@ -1,4 +1,4 @@
-# 실험 요구사항 v0.3
+# 실험 요구사항 v0.4
 
 ### Requirement: ExperimentRqOne
 RQ1 실험은 SHALL 제안 시스템과 무처리·고정 파이프라인·Bui 등·DocRes의 CER/WER을 데이터 세트와 OCR 엔진별로 비교하고 Oracle 상한을 별도로 제시한다.
@@ -17,43 +17,53 @@ RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 �
 - THEN 신호와 실제 CER의 일치도 및 불일치 사례를 열화·엔진별로 보고하고 테스트 결과로 신호를 다시 튜닝하지 않는다
 
 ### Requirement: ExperimentAciComparison
-ACI 비교 실험은 SHALL 같은 LLM에서 A(무처리)·B(OpenHands agent)·C(OpenHands agent + OCR-ACI)의 CER/WER·제출 완료율·효율 지표를 동일 평가 대상과 OCR 설정으로 비교한다.
+주 비교 실험은 SHALL B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트(무처리·고정 파이프라인·Bui 등·DocRes)·AgenticIR·범용 에이전트(OpenHands·smolagents)와 각 + OCR-ACI의 CER/WER을 한 표에 보고하고 제출 완료율·효율 및 사진 단위 paired 비교를 함께 제시한다.
 
-#### Scenario: 전문화의 정확도와 비용 비교
-- GIVEN 같은 모델과 고정한 B·C 공통 실행 설정 및 같은 사진 집합이 있다
-- WHEN 에이전트 없는 A와 B·C를 비교한다
-- THEN 사진별 대응을 유지해 CER/WER·제출 완료율·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 보고하고 사진 단위 paired 검정을 수행한다
+#### Scenario: 주 비교표 작성
+- GIVEN 공통 사진 집합·OCR 설정과 각 방법의 실행 결과가 있다
+- WHEN 주 비교표를 작성한다
+- THEN 구분·방법·Model·CER·WER 열로 모든 방법을 보고하고 AgenticIR은 원 논문 설정을 표시하며 제출 완료율·턴·캐시 포함 토큰·시간·OCR 및 VLM 호출 수와 사진 단위 paired 검정을 함께 보고한다
+
+#### Scenario: 짝 행의 조건 일치
+- GIVEN 같은 범용 에이전트의 ACI 없는 조건과 + OCR-ACI 조건이 있다
+- WHEN 같은 사진에서 짝 비교를 실행한다
+- THEN 같은 LLM·프레임워크 버전·temperature 0·최대 턴·웹 및 MCP 끔·과제문을 적용하고 OCR-ACI 패키지·지침과 이를 위한 실행 환경만 다르게 둔다
 
 ### Requirement: ExperimentAblations
-Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history의 네 ACI 구성요소 제거 조건을 전체 C와 비교한다.
+Ablation 실험은 SHALL 대표 에이전트인 OpenHands + OCR-ACI에서 C−feedback·C−rollback·C−discrete·C−history의 네 ACI 구성요소 제거 조건을 전체 구성과 비교한다.
 
 #### Scenario: 필수 구성요소 제거 실험
-- GIVEN 전체 C와 네 ablation 조건이 같은 LLM·평가 대상·OCR 설정을 사용한다
+- GIVEN OpenHands + OCR-ACI 전체 구성과 네 ablation 조건이 같은 LLM·평가 대상·OCR 설정을 사용한다
 - WHEN 각 제거 조건을 실행한다
 - THEN OCR 텍스트·신뢰도 숨김, 신호 확인 없는 첫 유효 계획 채택, 이산 수준 대신 자유 파라미터 및 관련 검사 완화, 이력 요약 대신 전체 관찰 유지에 따른 정확도·비용 차이를 각각 보고한다
 
 ### Requirement: ExperimentMultipleLlms
-모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 A·B·C를 비교하고 모델 ID·실행 설정을 기록한다.
+모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 범용 에이전트 블록(OpenHands·smolagents 각각 ± OCR-ACI)을 반복하고 모델 ID·실행 설정을 기록한다.
 
 #### Scenario: 필수 여러 LLM 비교
-- GIVEN 모델 목록은 사용자 결정 필요이며 선택 후 모델별 비전 전달을 검증한다
+- GIVEN 모델 목록은 사용자 결정 필요이며 선택 후 모델별·프레임워크별 비전 전달을 검증한다
 - WHEN 검증에서 설정을 고정한 뒤 모델별 실험을 수행한다
-- THEN 여러 모델 각각에서 B·C를 같은 모델·공통 설정으로 비교하고 LLM 비의존 A 결과와 모델 ID·설정을 함께 보고한다
+- THEN 각 모델에서 범용 에이전트 짝 행을 같은 모델·공통 설정으로 비교하고 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
 
 ### Requirement: ExperimentAgentComparison
-에이전트 비교 실험은 SHALL B 외 다른 범용 에이전트와 OCR-ACI 제안 시스템을 같은 평가 대상과 OCR 설정에서 비교한다.
+범용 에이전트 비교 실험은 SHALL OpenHands와 smolagents 각각에서 ACI 유무만 다른 두 조건을 같은 LLM·평가 대상·OCR 설정으로 비교하고 추가 범용 에이전트 여부는 사용자 결정으로 기록한다.
 
-#### Scenario: 다른 범용 에이전트 비교
-- GIVEN 추가 에이전트 목록은 사용자 결정 필요이며 실행 설정은 검증으로 확정한다
-- WHEN 추가 에이전트와 C를 비교한다
-- THEN 사용 LLM·에이전트·버전·설정을 명시하고 CER/WER·제출 완료율·효율 지표 및 실행 조건 차이를 보고한다
+#### Scenario: 두 프레임워크의 짝 비교
+- GIVEN OpenHands·smolagents의 버전·공통 설정과 OCR-ACI 전달 경로를 검증에서 고정했다
+- WHEN 각 프레임워크의 ACI 없는 조건과 + OCR-ACI 조건을 실행한다
+- THEN 짝 행별 CER/WER·제출 완료율·효율과 프레임워크·버전·설정을 기록하고 프레임워크 사이의 실행 조건 차이를 보고한다
+
+#### Scenario: 추가 범용 에이전트 결정
+- GIVEN mini-swe-agent·상용 CLI 등 추가 후보의 포함 여부는 사용자 결정 필요이다
+- WHEN 비교 에이전트 범위를 확정한다
+- THEN OpenHands·smolagents는 필수로 유지하고 추가 후보는 사용자 결정 후 연동·실행한다
 
 ### Requirement: ExperimentPilotFailureObservation
-파일럿 절차는 SHALL 본 실험 전에 train 검증 분할에서 B의 실패 유형을 관찰·분류하고 테스트를 사용하지 않은 관찰 근거로 ACI 설계 동기를 확인한다.
+파일럿 절차는 SHALL 본 실험 전에 train 검증 분할에서 ACI 없는 OpenHands의 실패 유형을 관찰·분류하고 테스트를 사용하지 않은 관찰 근거로 ACI 설계 동기를 확인한다.
 
 #### Scenario: 가설과 관찰 구분
 - GIVEN OCR-ACI의 설계 동기가 아직 관찰로 확인되지 않은 가설이다
-- WHEN train 검증 분할에서 B의 실행을 관찰한다
+- WHEN train 검증 분할에서 ACI 없는 OpenHands의 실행을 관찰한다
 - THEN 실제로 관찰한 실패 유형과 설계 가설을 구분해 기록하고 테스트 결과를 지침·프롬프트 확정에 사용하지 않는다
 
 ### Requirement: ExperimentCostReport
@@ -87,20 +97,20 @@ Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history�
 
 
 ### Requirement: ExperimentEngineScope
-실험 계획은 SHALL A·B·C·ablation 전체를 두 OCR 엔진에서 실행할지를 사용자 결정으로 기록한 뒤 엔진별 실행 행렬을 확정하고 결과를 엔진별로 구분한다.
+실험 계획은 SHALL 주 비교표의 EasyOCR 사용을 확정 사항으로 적용하고 Tesseract 포함 범위는 사용자 결정 후 실행 행렬에 반영하며 결과를 엔진별로 구분한다.
 
-#### Scenario: 엔진 범위 확정
-- GIVEN 두 엔진의 구현과 설정은 있으나 전체 조건의 두 엔진 실행 여부는 사용자 결정 필요이다
-- WHEN 실험 범위와 예산을 확정한다
-- THEN 결정 전에는 엔진별 전체 실행을 시작하지 않고 결정 후 포함 엔진·조건을 기록하며 contract C3에 따라 설정과 결과를 엔진별로 구분한다
+#### Scenario: 확정 엔진과 추가 범위 구분
+- GIVEN 주 비교표는 EasyOCR로 확정되었고 Tesseract로 실행할 조건·ablation 범위는 사용자 결정 필요이다
+- WHEN 엔진별 실험 범위와 예산을 확정한다
+- THEN EasyOCR 주 비교표는 확정 범위로 유지하고 Tesseract 의존 실행은 결정 후 시작하며 contract C3에 따라 설정과 결과를 엔진별로 구분한다
 
 ### Requirement: ExperimentManifestMigration
-실험 실행 체계는 SHALL B-MOD valid 공통 사진 200장·seed 0과 사용자 선택 모델·엔진·비교 에이전트·A·B·C·네 ablation을 표현하고 실행 식별자에 맞춰 재개를 판정한다.
+실험 실행 체계는 SHALL B-MOD valid 공통 사진 200장·seed 0·1회 실행, EasyOCR 주 비교표의 비에이전트·AgenticIR·OpenHands와 smolagents 각각 ± OCR-ACI, 여러 LLM과 네 ablation 및 사용자 결정한 추가 범위를 표현하고 실행 식별자에 맞춰 재개를 판정한다.
 
 #### Scenario: 공통 대상과 독립 실행 경로
-- GIVEN 사용자 결정과 공통 인터페이스 및 고정한 검증 설정이 있다
+- GIVEN 관련 사용자 결정과 공통 인터페이스 및 고정한 검증 설정이 있다
 - WHEN 실험 설정을 개편하고 실행 또는 재개한다
-- THEN 같은 200장 ID 목록을 사용하고 조건·모델·엔진·반복·설정별 경로와 식별자로 완료를 확인하며 다른 실행의 metrics.json 존재만으로 건너뛰지 않는다
+- THEN 주 비교표·ablation은 같은 200장 ID 목록을 쓰고 Oracle 부분집합은 별도로 표시하며 조건·모델·엔진·실행 회차·설정별 경로와 식별자로 완료를 확인해 다른 실행의 metrics.json만으로 건너뛰지 않는다
 
 ### Requirement: ExperimentAnalysisMigration
 실험 분석기는 SHALL 개편된 기록에서 report·failures·rq2를 생성하고 턴·캐시 포함 토큰·시간·호출 수·제출 완료율·사진 단위 paired 검정과 실패 과제의 누락을 집계한다.
@@ -124,4 +134,4 @@ Ablation 실험은 SHALL C−feedback·C−rollback·C−discrete·C−history�
 #### Scenario: 완료 판정의 검증 근거
 - GIVEN 해당 작업의 구현과 실제 존재하는 테스트 경로 및 실행 입력이 준비되어 있다
 - WHEN 작업 완료와 전체 통합을 판정한다
-- THEN 테스트 수집을 테스트 통과로 보지 않고 단위 테스트·실제 이미지 전달·제출 실패 처리·공통 OCR·DocRes 추론을 각각 검증해 결과와 미완료 사유를 기록한다
+- THEN 테스트 수집을 테스트 통과로 보지 않고 단위 테스트·실제 이미지 전달·제출 실패 처리·공통 OCR·DocRes 및 AgenticIR 추론을 각각 검증해 결과와 미완료 사유를 기록한다

@@ -1,22 +1,35 @@
-# OCR-ACI 요구사항 v0.3
+# OCR-ACI 요구사항 v0.4
 
 ### Requirement: AciOpenHandsSpecialization
-OCR-ACI 실행 체계는 SHALL B·C에 같은 LLM·CodeActAgent·공통 실행 설정을 적용하고 C에만 OCR-ACI 도구 패키지·지침·전문 이미지를 추가한다.
+OpenHands 실행 체계는 SHALL ACI 없는 조건과 + OCR-ACI 조건에 같은 LLM·CodeActAgent·공통 실행 설정을 적용하고 + OCR-ACI 조건에만 도구 패키지·지침·전문 이미지를 추가한다.
 
 #### Scenario: 전문화 조건의 격리
-- GIVEN B는 OpenHands agent이고 C는 OpenHands agent + OCR-ACI이다
-- WHEN 같은 사진에 대해 B·C를 실행한다
-- THEN 같은 모델·temperature 0·최대 턴·웹 브라우징 및 MCP 끔·과제문을 적용하며 B 컨테이너에는 OCR-ACI 코드·지침을 두지 않는다
+- GIVEN OpenHands의 ACI 없는 조건과 + OCR-ACI 조건이 있다
+- WHEN 같은 사진에 대해 두 조건을 실행한다
+- THEN 같은 모델·프레임워크 버전·temperature 0·최대 턴·웹 브라우징 및 MCP 끔·과제문을 적용하며 ACI 없는 컨테이너에는 OCR-ACI 코드·지침을 두지 않는다
 
-#### Scenario: B의 제공 코드 결정
-- GIVEN B에 기존 필터 모음 코드를 제공할지는 사용자 결정 필요이다
-- WHEN B의 공통 이미지를 구성한다
+#### Scenario: 기존 필터 코드 제공 결정
+- GIVEN ACI 없는 범용 에이전트에 기존 필터 모음 코드를 제공할지는 사용자 결정 필요이다
+- WHEN 공통 실행 환경을 구성한다
 - THEN 해당 구성을 결정 전에는 확정하지 않고 결정 후 제공 범위를 기록하며 OCR-ACI 코드·지침은 포함하지 않는다
 
 #### Scenario: 전문 이미지의 패키지 노출
-- GIVEN 공통 이미지와 C의 패키지 설치 또는 마운트 방식이 확정되어 있다
-- WHEN B·C 실행 환경을 구성한다
-- THEN C에서 확정 도구 패키지를 import하여 호출할 수 있고 B에서는 그 코드·지침을 접근할 수 없으며 의존성·설치 설정을 기록한다
+- GIVEN 공통 이미지와 + OCR-ACI 조건의 패키지 설치 또는 마운트 방식이 확정되어 있다
+- WHEN 두 조건의 실행 환경을 구성한다
+- THEN + OCR-ACI 조건에서 확정 도구 패키지를 import하여 호출할 수 있고 ACI 없는 조건에서는 그 코드·지침에 접근할 수 없으며 의존성·설치 설정을 기록한다
+
+### Requirement: AciFrameworkPortability
+OCR-ACI 도구 패키지·지침은 SHALL OpenHands와 smolagents에서 같은 도구 동작·판단 규칙으로 쓰이며 실행 체계는 프레임워크별 지침·이미지 전달 차이를 기록하고 ACI 없는 smolagents 조건에서 OCR-ACI 코드·지침을 격리한다.
+
+#### Scenario: 같은 인터페이스의 프레임워크 간 사용
+- GIVEN 두 프레임워크의 버전·지침 전달·이미지 전달·실행 환경을 검증에서 고정했다
+- WHEN OpenHands와 smolagents의 + OCR-ACI 조건을 구성한다
+- THEN 같은 도구 패키지·지침의 동작과 판단 규칙을 적용하고 프레임워크별 전달 방식 및 smolagents 버전·images 인자 타입·샌드박스·최대 스텝을 기록한다
+
+#### Scenario: smolagents 대조 조건 격리
+- GIVEN smolagents의 ACI 없는 조건과 + OCR-ACI 조건을 짝으로 실행한다
+- WHEN 같은 사진의 실행 환경을 준비한다
+- THEN 같은 LLM·프레임워크 버전·temperature 0·최대 턴·웹 및 MCP 끔·과제문을 적용하고 ACI 없는 조건에는 OCR-ACI 코드·지침을 두지 않는다
 
 ### Requirement: AciPhotoObservation
 사진 보기 도구는 SHALL 사진의 줄 몽타주 이미지와 현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환한다.
@@ -81,17 +94,17 @@ OCR-ACI는 SHALL 예산 도달·개선 정체·허용 형식 오류 횟수 초�
 ### Requirement: AciPhotoPolicy
 OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전처리 계획을 결정하고 그 사진의 모든 대상 줄에 같은 계획을 적용한다.
 
-#### Scenario: 사진 단위 OpenHands 과제
+#### Scenario: 사진 단위 에이전트 과제
 - GIVEN photo_id가 같은 B-MOD 줄 이미지들이 있다
-- WHEN 사진 한 장을 OpenHands 과제 하나로 처리한다
+- WHEN 사진 한 장을 에이전트 과제 하나로 처리한다
 - THEN 원본 페이지 사진 없이 줄 묶음으로 결정하며 모든 대상 줄에 같은 필터 순서와 파라미터를 적용한다
 
 ### Requirement: AciGroundTruthIsolation
-에이전트 실행 체계는 SHALL B·C 컨테이너의 평가 데이터를 해당 사진의 줄 이미지로 제한하고 정답·전사 목록·다른 사진·보정 결과·trajectories를 격리한다.
+에이전트 실행 체계는 SHALL 모든 범용 에이전트 실행 환경의 평가 데이터를 해당 사진의 줄 이미지로 제한하고 정답·전사 목록·다른 사진·보정 결과·trajectories를 격리한다.
 
-#### Scenario: 컨테이너에서 정답 접근 차단
-- GIVEN 평가 정답과 보정·평가 산출물이 컨테이너 밖에 있다
-- WHEN B 또는 C의 사진 과제를 시작한다
+#### Scenario: 실행 환경에서 정답 접근 차단
+- GIVEN 평가 정답과 보정·평가 산출물이 실행 환경 밖에 있다
+- WHEN 범용 에이전트의 사진 과제를 시작한다
 - THEN 해당 사진의 줄 이미지만 제공하고 정답 파일·B-MOD 목록·다른 사진·보정 결과·trajectories는 이미지나 마운트에서 접근할 수 없게 한다
 
 ### Requirement: AciSubmissionScoring
@@ -99,7 +112,7 @@ OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전
 
 #### Scenario: 전처리 결과 공통 채점
 - GIVEN 같은 OCR 설정과 평가 대상 및 제출된 계획 또는 줄별 전처리 이미지가 있다
-- WHEN A·B·C의 최종 예측을 생성한다
+- WHEN 모든 조건의 최종 예측을 생성한다
 - THEN 실행기가 공통 OCR로 인식하며 VLM이 직접 쓴 전사는 예측으로 받지 않고 contract C6으로 채점한다
 
 #### Scenario: 제출 실패의 삭제 오류
@@ -108,24 +121,24 @@ OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전
 - THEN 해당 줄을 빈 예측의 삭제 오류로 포함하고 제출 완료율을 별도로 보고한다
 
 ### Requirement: AciRunRecord
-에이전트 실행기는 SHALL 사진별 모델 ID·실험 날짜·OpenHands 버전·조건·실행 설정·종료 상태·턴·프롬프트 토큰(캐시 포함)·시간·OCR 및 VLM 호출 수를 기록한다.
+에이전트 실행기는 SHALL 사진별 모델 ID·실험 날짜·에이전트 프레임워크와 버전·조건·실행 설정·종료 상태·턴·프롬프트 토큰(캐시 포함)·시간·OCR 및 VLM 호출 수를 기록한다.
 
 #### Scenario: 실행 재현과 비용 기록
-- GIVEN B 또는 C의 사진 과제가 성공·실패·한도 초과 중 하나로 끝났다
+- GIVEN 범용 에이전트의 사진 과제가 성공·실패·한도 초과 중 하나로 끝났다
 - WHEN 실행 기록을 저장한다
 - THEN 모델·버전·조건·설정과 종료 상태 및 턴·토큰·시간·호출 수를 남겨 실패 과제도 비용과 제출 완료율 집계에 포함한다
 
 
 ### Requirement: AciVisionDeliveryValidation
-OpenHands 연동 검증은 SHALL 도구 출력 이미지가 실제 모델 입력으로 전달되는지와 게이트웨이 경유 선택 모델별 비전 지원을 W1·W2 착수 전에 확인한다.
+에이전트 연동 검증은 SHALL OpenHands와 smolagents의 이미지가 실제 모델 입력으로 전달되는지와 게이트웨이 경유 선택 모델별 비전 지원을 W1·W2 의존 구현 착수 전에 확인한다.
 
-#### Scenario: 이미지 전달의 성공 근거 확보
-- GIVEN 사용자 선택 모델과 train 줄 몽타주 및 시험할 OpenHands 버전·설정이 있다
-- WHEN IPython 또는 사진 보기 도구의 PNG 출력을 모델 관찰로 전달한다
-- THEN 실제 요청의 이미지 항목과 모델 응답을 대조하고 모델 ID·게이트웨이·버전·설정·입력 ID·성공 또는 실패 근거를 기록한다
+#### Scenario: 프레임워크별 이미지 전달 근거 확보
+- GIVEN 사용자 선택 모델과 train 줄 몽타주 및 시험할 프레임워크 버전·설정이 있다
+- WHEN OpenHands의 IPython/도구 출력 PNG 또는 smolagents의 images 인자로 이미지를 전달한다
+- THEN 실제 요청의 이미지 항목과 모델 응답을 대조하고 모델 ID·게이트웨이·프레임워크·버전·설정·입력 ID·성공 또는 실패 근거와 smolagents images 인자 타입을 기록한다
 
 #### Scenario: 이미지 전달 실패
-- GIVEN 출력 이미지가 전달되지 않거나 선택 모델이 비전 입력을 처리하지 못한다
+- GIVEN 이미지가 전달되지 않거나 선택 모델이 비전 입력을 처리하지 못한다
 - WHEN 선행 검증이 실패한다
 - THEN 의존 구현을 보류하고 관측 결과를 보고하며 사진 보기 경로를 재설계·재검증하고 사용자 결정 없이 모델을 대체하지 않는다
 
@@ -143,4 +156,4 @@ OCR-ACI 작업 체계는 SHALL 도구 API·이미지 전달·제출·실행 기�
 #### Scenario: 자체 루프 정책과 이행
 - GIVEN 자체 루프 처리 정책은 사용자 결정 필요이고 새 ACI의 상태·복구 검증이 준비되어 있다
 - WHEN 정책을 결정한 뒤 기존 경로를 이행한다
-- THEN 삭제 시 CLI·dispatch·YAML·테스트 참조를 함께 정리하고 보존 시 기존 경로임을 구분하며 어느 경우에도 자체 루프 결과를 OpenHands 결과로 합치지 않는다
+- THEN 삭제 시 CLI·dispatch·YAML·테스트 참조를 함께 정리하고 보존 시 기존 경로임을 구분하며 어느 경우에도 자체 루프 결과를 OpenHands·smolagents 결과로 합치지 않는다
