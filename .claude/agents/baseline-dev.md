@@ -15,6 +15,8 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 - 파일 경계는 tasks.md 표의 W4 행. W1 공통 도구는 읽기만 한다.
 - 학습·보정은 train에서만 한다. DocRes 점검은 tasks.md에 적힌 1장 명령으로 시작하고, 그 이상 규모는 리더 승인 후 한다.
 - OCR 엔진 범위가 사용자 결정 전이면 EasyOCR 범위만 진행하고 Tesseract 쪽은 결정을 기다린다.
+- AgenticIR 저장소에는 라이선스 표기가 없다. 코드 사용 범위를 사용자가 정하기 전에는 내려받거나 연동하지 않는다. 리더가 결정 내용을 알려 준 뒤 시작한다.
+- 연동 전에 train 사진 몇 장으로 줄 이미지에 적용할 수 있는지(도구 실행, DepictQA 평가) 먼저 점검하고, 실패 지점과 필요한 입력 변환을 보고한다. 리더가 연동을 승인하면 진행한다.
 - AgenticIR은 공개 코드([Kaiwen-Zhu/AgenticIR](https://github.com/Kaiwen-Zhu/AgenticIR))를 원 논문 설정으로 연동한다. 줄 이미지 입력 방식(줄별 처리 또는 줄 쌓기)은 train에서 정하고 근거를 보고한다. 출력 이미지는 공통 OCR로 채점한다.
 - 원 논문 LLM·VLM을 게이트웨이에서 쓸 수 없으면 대체 모델을 고르지 말고 멈춰 보고한다(사용자 결정 사항).
 - 코드 커밋·모델 버전·가중치·설정을 기록한다. 외부 코드는 `.tools/` 아래에 두고 커밋하지 않는다.
