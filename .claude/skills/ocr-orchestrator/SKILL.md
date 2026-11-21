@@ -1,6 +1,6 @@
 ---
 name: ocr-orchestrator
-description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands 런타임·실행기, W3 실험·평가 도구, W4 비교군)을 여러 에이전트로 병렬 진행하고 QA 검증까지 조율한다. '에이전트 돌려서 구현해줘', '병렬로 끝내줘', 'W1~W4 진행', '하네스 실행' 같은 요청에 사용한다. 'W2만 다시', '결함 수정 재실행', '이전 결과 이어서', '보완', '업데이트' 같은 후속 요청에도 사용한다. 문서 작성만 하거나 W5(합성 세트)·W6(논문·발표)는 이 스킬의 범위가 아니다."
+description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands·smolagents 런타임·실행기, W3 실험·평가 도구, W4 AgenticIR 등 비교군)을 여러 에이전트로 병렬 진행하고 QA 검증까지 조율한다. '에이전트 돌려서 구현해줘', '병렬로 끝내줘', 'W1~W4 진행', '하네스 실행' 같은 요청에 사용한다. 'W2만 다시', '결함 수정 재실행', '이전 결과 이어서', '보완', '업데이트' 같은 후속 요청에도 사용한다. 문서 작성만 하거나 W5(합성 세트)·W6(논문·발표)는 이 스킬의 범위가 아니다."
 ---
 
 # ocr-agent 구현 오케스트레이터
@@ -23,7 +23,7 @@ description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands 런타�
 | aci-tools | aci-tools-dev | W1 | ocr-workstream-protocol | opus |
 | runtime | runtime-dev | W2 | ocr-workstream-protocol | opus |
 | experiment | experiment-dev | W3 | ocr-workstream-protocol | opus |
-| baseline | baseline-dev | W4 | ocr-workstream-protocol | sonnet |
+| baseline | baseline-dev | W4 | ocr-workstream-protocol | opus |
 | qa | ocr-qa | 검증 | ocr-qa-check | opus |
 
 모델 지정이 적용되려면 프로젝트 `.claude/settings.json`의 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=0`이 세션 시작 때 읽혀야 한다. 첫 실행에서 에이전트의 실제 모델을 확인하고, Haiku로 돌고 있으면 멈추고 사용자에게 알린다.
@@ -40,16 +40,17 @@ description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands 런타�
 
 1. `docs/tasks.md` 「선행 검증·결정 체크리스트」를 읽고 `[ ]` 항목을 확인한다.
 2. 사용자 결정 9개 가운데 이번 실행에 필요한 것이 비어 있으면 사용자에게 묻는다. 추측해 채우지 않는다.
-3. OpenHands 이미지 전달 검증(AciVisionDeliveryValidation)을 리더가 train 1장으로 수행하고 결과를 design에 기록한다. 실패하면 W1·W2를 실행하지 않고 사용자에게 보고한다.
+3. 이미지 전달 검증(AciVisionDeliveryValidation)을 `ocr-vision-check` 스킬 절차로 리더가 train 1장으로 OpenHands와 smolagents 각각 수행하고 결과를 design에 기록한다. 한 프레임워크가 실패하면 그 프레임워크의 W2 실행기 작업을 보류하고 사용자에게 보고한다. 둘 다 실패하면 W1·W2를 실행하지 않는다.
 4. design 9절 공통 경계를 확정해 적는다.
 5. docs 변경을 커밋한다(사용자가 커밋을 허락한 경우). 에이전트들은 커밋된 docs를 기준으로 일한다.
 
-예외: W4와 W3의 구조·테스트 작성 중 9절에 의존하지 않는 항목은 관문 전에도 실행할 수 있다. 이때는 해당 항목만 지정해서 맡긴다.
+예외: W4(AgenticIR 연동, DocRes 점검, EasyOCR 범위)와 W3의 구조·테스트 작성 중 9절에 의존하지 않는 항목은 관문 전에도 실행할 수 있다. 이때는 해당 항목만 지정해서 맡긴다.
 
 ## 2단계: 에이전트 실행과 작업 등록
 
 1. 한 메시지에서 필요한 에이전트를 병렬로 실행한다. 프롬프트에는 다음을 넣는다.
-   - 맡을 `docs/tasks.md` 항목 문구(근거 Requirement 포함). 한 에이전트당 3~6개.
+   - 맡을 `docs/tasks.md` 항목 문구(근거 Requirement 포함). 한 에이전트당 3~6개. `W2·W3:`처럼 공동 항목은 누가 어느 부분을 맡는지 나눠 적는다.
+   - runtime은 OpenHands와 smolagents를 모두 맡아 항목이 많다. OpenHands 항목을 먼저 주고, 통과 후 smolagents 항목을 준다.
    - 소유 파일 경계(tasks.md 표의 해당 행)와 이번에 이관한 추가 파일
    - 비용 실행 한도(예: "OpenHands 실행은 train 1장까지")
    - 보고 형식은 `ocr-workstream-protocol` 6절
@@ -74,7 +75,7 @@ description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands 런타�
 ## 5단계: 통합과 마무리
 
 1. 전체 회귀 `.venv/bin/python -m pytest tests/ -q`를 리더가 직접 실행한다.
-2. W1·W2·W3이 모두 통과했으면 train 1장으로 B·C 끝까지 한 번 실행해 실행 기록이 W3 집계까지 이어지는지 확인한다.
+2. W1·W2·W3이 모두 통과했으면 train 1장으로 OpenHands·smolagents 각각 ACI 없는 행과 + OCR-ACI 행, AgenticIR을 끝까지 한 번 실행해 실행 기록이 W3 주 비교표 집계까지 이어지는지 확인한다.
 3. 형식 검사 `bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/`.
 4. 사용자에게 완료 항목, QA 판정, 미검증 항목, 남은 사용자 결정을 보고한다. 커밋은 사용자가 요청할 때 한다.
 5. `_workspace/`는 사후 확인을 위해 남긴다.
@@ -106,9 +107,9 @@ description: "ocr-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands 런타�
 1. 사용자가 "W1~W4 병렬로 진행해줘"라고 요청한다. design 9절과 비전 검증이 완료돼 있다.
 2. 리더가 aci-tools·runtime·experiment·baseline·qa를 한 메시지에서 실행하고 항목을 등록한다.
 3. 각 항목 완료 → qa 검증 → 통과 항목 `[x]` 반영. 경계 질문 1건은 리더가 9절을 고쳐 전파한다.
-4. 전체 회귀와 train 1장 B·C 실행이 통과하고, 리더가 결과를 보고한다.
+4. 전체 회귀와 train 1장 통합 실행(두 프레임워크 ± OCR-ACI, AgenticIR)이 통과하고, 리더가 결과를 보고한다.
 
 ### 오류 흐름
 1. 사용자가 같은 요청을 했지만 design 9절이 "미정"이다.
 2. 리더는 1단계에서 멈추고, 비전 전달 검증과 9절 확정을 먼저 수행하거나 필요한 사용자 결정을 묻는다. W1·W2·W3은 실행하지 않는다.
-3. W4와 9절에 의존하지 않는 W3 항목만 먼저 진행할지 사용자에게 제안한다.
+3. W4(AgenticIR 연동 등)와 9절에 의존하지 않는 W3 항목만 먼저 진행할지 사용자에게 제안한다.

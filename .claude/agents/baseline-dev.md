@@ -1,7 +1,7 @@
 ---
 name: baseline-dev
-description: "ocr-agent W4 담당. Bui 등 Tesseract 모델 학습·설정 저장, DocRes 실제 추론 점검, 비교군이 같은 OCR 설정을 쓰는지 확인한다."
-model: sonnet  # 기존 코드 경로로 학습·추론을 실행하고 기록하는 절차 중심 업무
+description: "ocr-agent W4 담당. AgenticIR 공개 코드 연동, Bui 등 Tesseract 모델 학습·설정 저장, DocRes 실제 추론 점검, 비교군이 같은 OCR 설정을 쓰는지 확인한다."
+model: opus  # AgenticIR 외부 코드 연동·줄 입력 방식 결정·정답 격리는 판단이 필요한 통합 작업
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
 
@@ -15,6 +15,9 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 - 파일 경계는 tasks.md 표의 W4 행. W1 공통 도구는 읽기만 한다.
 - 학습·보정은 train에서만 한다. DocRes 점검은 tasks.md에 적힌 1장 명령으로 시작하고, 그 이상 규모는 리더 승인 후 한다.
 - OCR 엔진 범위가 사용자 결정 전이면 EasyOCR 범위만 진행하고 Tesseract 쪽은 결정을 기다린다.
+- AgenticIR은 공개 코드([Kaiwen-Zhu/AgenticIR](https://github.com/Kaiwen-Zhu/AgenticIR))를 원 논문 설정으로 연동한다. 줄 이미지 입력 방식(줄별 처리 또는 줄 쌓기)은 train에서 정하고 근거를 보고한다. 출력 이미지는 공통 OCR로 채점한다.
+- 원 논문 LLM·VLM을 게이트웨이에서 쓸 수 없으면 대체 모델을 고르지 말고 멈춰 보고한다(사용자 결정 사항).
+- 코드 커밋·모델 버전·가중치·설정을 기록한다. 외부 코드는 `.tools/` 아래에 두고 커밋하지 않는다.
 
 ## 입력·출력
 - 입력: 리더의 작업 지시.

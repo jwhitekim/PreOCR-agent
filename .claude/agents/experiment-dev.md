@@ -1,6 +1,6 @@
 ---
 name: experiment-dev
-description: "ocr-agent W3 담당. 200장(seed 0) 공통 사진 목록, A·B·C·ablation·여러 LLM 실행 행렬, 식별자 기반 재개, report·failures·rq2 집계(턴·토큰·제출 완료율·paired 검정), metrics.py·evaluate.py 문구 정정을 구현한다."
+description: "ocr-agent W3 담당. 200장(seed 0) 공통 사진 목록, 주 비교표(비에이전트·AgenticIR·OpenHands/smolagents ± OCR-ACI, EasyOCR·1회)·ablation·여러 LLM 실행 행렬, 식별자 기반 재개, report·failures·rq2 집계(턴·토큰·제출 완료율·paired 검정), metrics.py·evaluate.py 문구 정정을 구현한다."
 model: opus  # 실험 설계·통계 집계·재개 판정은 정확성이 중요한 분석 코드
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -13,6 +13,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.
 - 담당 범위: `docs/tasks.md` 1절 evaluation, 6절 experiments 가운데 W3 항목. 파일 경계는 tasks.md 표의 W3 행.
+- 주 비교표는 사진별 대응(paired)으로 집계한다. 여러 LLM 반복에서 비에이전트·AgenticIR 결과는 공통으로 재사용한다.
 - 재개는 출력 파일 존재가 아니라 조건·모델·엔진·설정 식별자로 판정한다.
 - 실패 과제도 누락 채점·비용·제출 완료율에 남긴다.
 - 구조와 테스트는 먼저 작성하되, 본 실행(200장)은 W1·W2 통합과 사용자 결정 후 리더 승인으로만 한다.

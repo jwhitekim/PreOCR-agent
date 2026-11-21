@@ -1,6 +1,6 @@
 ---
 name: ocr-workstream-protocol
-description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, OpenHands 런타임·실행기, 실험·평가 도구, 비교군)을 구현하는 개발 에이전트가 따르는 공통 작업 규칙. docs/tasks.md 항목을 골라 구현하고, 파일 소유권·계약·보고 형식·멈출 조건을 지킬 때 사용한다. 하네스 전체 실행 순서는 ocr-orchestrator, 검증 방법은 ocr-qa-check를 쓴다."
+description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, OpenHands·smolagents 런타임·실행기, 실험·평가 도구, AgenticIR 등 비교군)을 구현하는 개발 에이전트가 따르는 공통 작업 규칙. docs/tasks.md 항목을 골라 구현하고, 파일 소유권·계약·보고 형식·멈출 조건을 지킬 때 사용한다. 하네스 전체 실행 순서는 ocr-orchestrator, 검증 방법은 ocr-qa-check를 쓴다."
 ---
 
 # 작업 묶음 공통 규칙
@@ -12,9 +12,9 @@ description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, Open
 순서대로 읽는다. 앞의 문서가 뒤의 문서보다 우선한다.
 
 1. `docs/contract.md` — FROZEN. C1~C6을 인용만 하고 재해석하지 않는다.
-2. `docs/design.md` 4절(ocr-aci), 6절(experiments), 9절(작업 간 인터페이스)
+2. `docs/design.md` 4절(ocr-aci), 5절(baselines), 6절(experiments), 9절(작업 간 인터페이스)
 3. 맡은 capability의 `docs/specs/<capability>/spec.md`
-4. `docs/tasks.md`의 「병렬 작업 계획」과 맡은 묶음의 항목
+4. `docs/tasks.md`의 「병렬 작업 계획」과 맡은 묶음의 항목. 항목 앞의 `W1:`·`W2:` 같은 접두어로 자기 항목을 찾는다. `W2·W3:`처럼 여러 묶음이 함께 적힌 항목은 리더가 나눠 준 부분만 한다.
 
 `design.md` 9절의 공통 경계(도구 API, 이미지 전달, 제출, 실행 기록, 실행 구분)가 "미정"이면 그 경계에 의존하는 구현은 시작하지 않는다. 경계 없이 각자 추측해 만들면 W1·W2·W3이 서로 맞지 않는다.
 
@@ -30,18 +30,18 @@ description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, Open
 - 항목 하나를 끝까지 마치고 다음 항목으로 간다. 항목마다 근거 Requirement의 Scenario(GIVEN/WHEN/THEN)를 테스트로 옮긴 뒤 구현한다.
 - 테스트는 `.venv/bin/python -m pytest <파일> -q`로 실행한다. 끝낼 때는 전체 회귀 `.venv/bin/python -m pytest tests/ -q`도 통과시킨다.
 - 미정 값(턴 수, 도구 이름, 스키마 등)을 임의로 정하지 않는다. design 9절에 확정된 값만 쓴다. 9절에 없고 구현에 꼭 필요하면 후보와 근거를 리더에게 보낸다.
-- 비용이 드는 실행(LLM 호출, 200장 실험, OpenHands 컨테이너 다수 실행)은 리더 승인 없이 하지 않는다. 동작 확인은 train 1장처럼 최소 규모로 한다.
+- 비용이 드는 실행(LLM 호출, 200장 실험, OpenHands·smolagents·AgenticIR 다수 실행)은 리더 승인 없이 하지 않는다. 동작 확인은 train 1장처럼 최소 규모로 한다.
 
 ## 4. 반드시 지킬 계약
 
 | 계약 | 구현에서 의미 |
 | --- | --- |
-| C2·C3 | 에이전트는 텍스트가 아니라 전처리 결과를 제출한다. 모든 조건을 같은 OCR 엔진 인스턴스로 채점한다. VLM이 읽은 글자를 예측으로 쓰는 경로를 만들지 않는다. |
-| C4 | B·C 컨테이너에는 해당 사진의 줄 이미지만 둔다. 전사 목록, 정답, 다른 사진, 보정 산출물, trajectories를 넣거나 마운트하지 않는다. |
-| C5 | 신호 기반 유지·rollback은 C(OCR-ACI)에만 둔다. B는 대조 조건이다. |
+| C2·C3 | 에이전트는 텍스트가 아니라 전처리 결과를 제출한다. AgenticIR을 포함한 모든 행을 같은 OCR 엔진 인스턴스로 채점한다. VLM이 읽은 글자를 예측으로 쓰는 경로를 만들지 않는다. |
+| C4 | OpenHands·smolagents·AgenticIR 실행 환경에는 해당 사진의 줄 이미지만 둔다. 전사 목록, 정답, 다른 사진, 보정 산출물, trajectories를 넣거나 마운트하지 않는다. |
+| C5 | 신호 기반 유지·rollback은 + OCR-ACI 행에만 둔다. ACI 없는 범용 에이전트는 대조 조건이다. |
 | C6 | 미제출·시간 초과·턴 초과는 해당 줄을 누락(삭제 오류)으로 채점하고 제출 완료율을 따로 남긴다. 평가 방법은 B-MOD 공식 절차가 아니라 C6 정의를 따른다. |
 
-테스트 데이터는 B-MOD valid에서 seed 0으로 고른 200장이다(`ocragent/environment/bmod.py`의 `select_photos`). 지침·프롬프트·임계값 조정은 train에서만 한다.
+테스트 데이터는 B-MOD valid에서 seed 0으로 고른 200장이다(`ocragent/environment/bmod.py`의 `select_photos`). 주 비교표는 EasyOCR, 1회 실행이다. 지침·프롬프트·임계값 조정은 train에서만 한다.
 
 ## 5. 멈추고 보고할 때
 

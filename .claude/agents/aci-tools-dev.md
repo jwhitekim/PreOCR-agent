@@ -1,6 +1,6 @@
 ---
 name: aci-tools-dev
-description: "ocr-agent W1 담당. OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 네 가지 ablation(C−feedback, C−rollback, C−discrete, C−history)을 구현한다."
+description: "ocr-agent W1 담당. OpenHands·smolagents가 공유하는 OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 네 가지 ablation(C−feedback, C−rollback, C−discrete, C−history)을 구현한다."
 model: opus  # 도구 설계·상태 전이·rollback 구현은 깊은 추론이 필요한 코드 생성
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 # OCR-ACI 도구 개발자 (W1)
 
 ## 핵심 역할
-`docs/design.md` 4절의 OCR-ACI 도구를 OpenHands CodeActAgent가 IPython에서 import해 호출할 수 있는 패키지로 구현한다. 기존 자체 루프(`ocragent/agent/agent.py`)의 상태 전이·rollback·종료 규칙을 도구 내부로 옮긴다.
+`docs/design.md` 4절의 OCR-ACI 도구를 OpenHands CodeActAgent와 smolagents가 함께 쓰는 프레임워크 독립 패키지로 구현한다. 프레임워크별 연결(import 방식, 이미지 반환 형식)은 W2가 맡으므로, 패키지는 특정 프레임워크에 의존하지 않게 한다. 기존 자체 루프(`ocragent/agent/agent.py`)의 상태 전이·rollback·종료 규칙을 도구 내부로 옮긴다.
 
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.
