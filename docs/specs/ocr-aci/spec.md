@@ -1,4 +1,4 @@
-# OCR-ACI 요구사항 v0.4
+# OCR-ACI 요구사항 v0.5
 
 ### Requirement: AciOpenHandsSpecialization
 OpenHands 실행 체계는 SHALL ACI 없는 조건과 + OCR-ACI 조건에 같은 LLM·CodeActAgent·공통 실행 설정을 적용하고 + OCR-ACI 조건에만 도구 패키지·지침·전문 이미지를 추가한다.
@@ -30,6 +30,19 @@ OCR-ACI 도구 패키지·지침은 SHALL OpenHands와 smolagents에서 같은 �
 - GIVEN smolagents의 ACI 없는 조건과 + OCR-ACI 조건을 짝으로 실행한다
 - WHEN 같은 사진의 실행 환경을 준비한다
 - THEN 같은 LLM·프레임워크 버전·temperature 0·최대 턴·웹 및 MCP 끔·과제문을 적용하고 ACI 없는 조건에는 OCR-ACI 코드·지침을 두지 않는다
+
+### Requirement: AciTaskPromptAuthoring
+OCR-ACI 실행 체계는 SHALL 모든 범용 에이전트 조건에 같은 공통 과제문을 쓰고 OCR-ACI 지침은 + OCR-ACI 조건에만 두며 두 문안을 train 검증에서만 고쳐 버전과 함께 고정한다.
+
+#### Scenario: 과제문과 지침의 작성·고정
+- GIVEN 공통 과제문과 OCR-ACI 지침 초안이 있다
+- WHEN train 파일럿 관찰로 문안을 고치고 본 실험 전에 고정한다
+- THEN 짝 조건의 과제문이 같고 지침만 다른지 확인하고 문안 버전과 수정 이유를 기록하며 테스트 결과로 문안을 고치지 않는다
+
+#### Scenario: 대조 조건 과제문의 공정성
+- GIVEN ACI 없는 조건에 줄 과제문이 있다
+- WHEN 과제문 내용을 검토한다
+- THEN 목표·제출 형식·사용 가능한 자원을 알리되 OCR-ACI의 판단 규칙이나 전략을 과제문에 넣어 대조 조건을 전문화하지 않는다
 
 ### Requirement: AciPhotoObservation
 사진 보기 도구는 SHALL 사진의 줄 몽타주 이미지와 현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환한다.

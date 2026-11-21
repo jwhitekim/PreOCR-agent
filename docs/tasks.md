@@ -1,4 +1,4 @@
-# 전체 구현 체크리스트 v0.4
+# 전체 구현 체크리스트 v0.5
 
 기준일은 2026-11-20이다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
 
@@ -6,7 +6,7 @@
 
 ## 병렬 작업 계획
 
-W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다. 이후 W1·W2·W3를 서로 다른 파일에서 동시에 진행할 수 있다. W4는 선택 엔진과 검증 설정이 준비되면 독립 진행하고 W5는 합성 세트 포함 결정 후 착수한다. W6의 2·3절은 파일럿 후, 4절과 최종 발표는 실험 결과 후에 완성한다. 결정이나 기술 전제에 의존하지 않는 읽기·점검은 먼저 할 수 있다.
+W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다. 이후 W1·W2·W3를 서로 다른 파일에서 동시에 진행할 수 있다. W4는 선택 엔진과 검증 설정이 준비되면 독립 진행하고 W5는 합성 세트 포함 결정 후 착수한다. W6의 관련 연구 조사는 바로 시작할 수 있고, 2·3절은 파일럿 후, 4절·서론·결론과 최종 발표는 실험 결과 후에 완성한다. 결정이나 기술 전제에 의존하지 않는 읽기·점검은 먼저 할 수 있다.
 
 ### 작업 묶음과 파일 소유권
 
@@ -47,6 +47,10 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] 이번 합성 세트 생성 여부를 사용자에게 확인하고 포함 작업 또는 제외 시 요구사항·RQ1 보고 범위 정합성 작업을 기록한다. (근거: EvaluationSyntheticScope)
 - [ ] ACI 없는 범용 에이전트의 기존 필터 모음 코드 제공 여부를 사용자에게 확인하고 공통 이미지의 제공 범위를 기록한다. (근거: AciOpenHandsSpecialization)
 - [ ] AgenticIR 원 논문 모델을 사용할 수 없어 대체가 필요하면 사용자에게 결정받고 모델·설정 변경을 기록한다. (근거: BaselineAgenticIr)
+- [ ] 라이선스 표기가 없는 AgenticIR 코드의 사용 범위를 사용자에게 확인하고 기록한다. (근거: BaselineAgenticIr)
+- [ ] 12/4 최종 보고가 논문 원고인지 별도 보고서인지 사용자에게 확인하고 산출물 범위를 기록한다. (근거: DeliverablePaperStructure)
+- [ ] 발표·최종 보고 일정 기준의 작업 우선순위와 축소 후보를 사용자에게 제시해 확정하고 기록한다. (근거: ExperimentSchedulePriority)
+- [ ] W3가 인계한 본 실험 비용 추정을 사용자에게 보고하고 승인 여부를 기록한다. (근거: ExperimentBudgetEstimate)
 - [ ] 자체 루프 삭제·보존 정책을 사용자에게 확인하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)
 - [ ] 논문 투고처를 사용자에게 확인하고 최종 원고 형식·분량의 적용 시점을 기록한다. (근거: DeliverablePaperStructure)
 - [ ] 제출 제안서 일정 외 발표 날짜·분량·템플릿을 사용자에게 확인한다. (근거: DeliverablePresentationDeck)
@@ -99,6 +103,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W1: OCR-ACI 도구 패키지·지침을 두 프레임워크에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
 - [ ] W2: smolagents 버전·샌드박스·최대 스텝을 검증으로 고정하고 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
 - [ ] W2: smolagents images 인자 전달·지침 전달 방식을 확정하고 OpenHands와의 차이·버전·인자 타입을 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
+- [ ] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
 - [ ] W1: 줄 몽타주·현재 OCR 텍스트·신뢰도·허용 도구 목록을 반환하는 사진 보기 도구를 구현·검증한다. (근거: AciPhotoObservation)
 - [ ] W1: 계획 전체 검증과 전처리·공통 OCR·판단 점수·유지/복구 피드백을 구현하고 잘못된 도구·수준·길이·형식은 OCR 없이 거부하는지 확인한다. (근거: AciPlanAction)
 - [ ] W1: 판단 신호 개선 시만 상태를 유지하고 계획·이미지·OCR·점수의 대응을 복구하며 VLM 설명으로 판정을 바꾸지 않는지 확인한다. (근거: AciSignalRollback)
@@ -128,6 +133,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W4: 비교군 단위 테스트를 실제 실행하고 엔진별 설정·호출 수·정답 격리 경로를 확인한다. (근거: BaselineOcrParity)
 - [ ] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분한다. (근거: BaselineDocResRestoration)
 
+- [ ] W4: 연동 전에 train 사진 몇 장으로 AgenticIR의 줄 이미지 적용 가능성(도구 실행·DepictQA 평가)을 점검하고 실패 지점·필요한 입력 변환을 보고한다. (근거: BaselineAgenticIr)
 - [ ] W4: 공개 AgenticIR을 원 논문 설정으로 연동하고 줄 이미지 입력 방식을 train에서 확정해 복원→공통 OCR·줄 대응·정답 격리를 점검하며 커밋·모델·가중치·설정을 기록한다. (근거: BaselineAgenticIr)
 
 ## 6. experiments
@@ -139,6 +145,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W3: 사용자 선택과 비전 검증을 마친 여러 LLM마다 범용 에이전트 ± OCR-ACI 블록을 반복하고 비에이전트·고정 설정 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
 - [ ] W3: OpenHands·smolagents 각각 ACI 유무만 다른 짝 비교를 수행하고 정확도·제출 완료율·효율과 프레임워크 간 설정 차이를 보고하며 추가 에이전트는 사용자 결정 후 포함한다. (근거: ExperimentAgentComparison)
 - [ ] W3: 본 실험 전에 train 검증 분할에서 ACI 없는 OpenHands의 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
+- [ ] W3: train 파일럿 실측으로 조건·모델별 사진당 토큰·시간과 200장 본 실험 총비용을 추정해 W0에 인계한다. (근거: ExperimentBudgetEstimate)
 - [ ] W3: 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
 - [ ] W3: 무처리보다 악화된 사례를 열화·엔진·필터·판단 신호 이력으로 분석한다. (근거: ExperimentFailureAnalysis)
 - [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
@@ -150,10 +157,16 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 ## 7. deliverables
 
+- [ ] W6: 문헌 조사로 새로움 주장의 근거를 확인하고 검색 출처·검색어·날짜와 가장 가까운 연구를 기록한다. (근거: DeliverableRelatedWork)
+- [ ] W6: 복원 에이전트·문서 복원과 OCR 전처리·에이전트 인터페이스 범주로 5절 관련 연구를 작성한다. (근거: DeliverableRelatedWork)
+- [ ] W6: 참고문헌을 정리하고 smolagents 등 소프트웨어의 공식 인용 형식과 사용 버전·커밋을 적는다. (근거: DeliverableRelatedWork)
 - [ ] W6: 논문 2절의 ACI 필요성·관찰 기반 원칙과 3절의 원칙별 OCR-ACI 구현을 나누어 초안을 작성한다. (근거: DeliverablePaperStructure)
 - [ ] W6: train 파일럿 기록으로 2절의 실패 사례와 원칙 이름·개수를 확정하고 관찰하지 않은 실패를 사실로 쓰지 않는지 확인한다. (근거: DeliverableObservedMotivation)
 - [ ] W6: 4절 결과 표·그림에서 각 원칙과 대응 ablation의 정확도·비용 결과를 연결하고 실제 제거 범위에 맞춰 해석한다. (근거: DeliverablePrincipleEvidence)
 - [ ] W6: 판단 신호·비교군 보정과 런타임·버전 세부를 부록에 정리하고 본문의 원칙·도구 설명과 구분한다. (근거: DeliverablePaperStructure)
 - [ ] W6: 200장 subset·seed·모델 목록·묶음 비교·구성요소 제거 범위·AgenticIR 도구 공간 차이·1회 실행의 한계를 논문에 명시한다. (근거: DeliverableReportedLimits)
+- [ ] W6: 결과 확정 후 제목·초록·서론 기여·결론을 작성하고 확인하지 않은 기여를 쓰지 않았는지 결과와 대조한다. (근거: DeliverableFramingSections)
+- [ ] W6: 주 비교표와 아키텍처 그림을 확정 실행 기록·실제 구현과 대조해 만든다. (근거: DeliverablePaperFigures)
+- [ ] W6: 선택 기준을 밝힌 정성 예시 그림을 만든다. (근거: DeliverablePaperFigures)
 - [ ] W6: 사용자에게 확정받은 발표 날짜·분량·템플릿을 적용하고 논문과 같은 논리·수치의 프로젝트 발표 pptx를 작성·대조한다. (근거: DeliverablePresentationDeck)
 - [ ] W6: 사용자 저장소 포함 결정 후 실제 원고·그림·pptx 경로와 재현·인계 방법을 확정하고 references/를 커밋하거나 배포 링크로 참조하지 않는지 확인한다. (근거: DeliverableArtifactLocation)

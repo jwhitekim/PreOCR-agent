@@ -1,4 +1,4 @@
-# 실험 요구사항 v0.4
+# 실험 요구사항 v0.5
 
 ### Requirement: ExperimentRqOne
 RQ1 실험은 SHALL 제안 시스템과 무처리·고정 파이프라인·Bui 등·DocRes의 CER/WER을 데이터 세트와 OCR 엔진별로 비교하고 Oracle 상한을 별도로 제시한다.
@@ -73,6 +73,22 @@ Ablation 실험은 SHALL 대표 에이전트인 OpenHands + OCR-ACI에서 C−fe
 - GIVEN 성공·실패 과제의 사진별 결정과 줄별 OCR 실행 기록이 있다
 - WHEN 방법별 비용을 비교한다
 - THEN 턴·토큰·호출 수·시간의 집계 단위와 측정 범위 및 캐시 처리 방식을 명시하고 제출 완료율을 함께 보고한다
+
+### Requirement: ExperimentBudgetEstimate
+실험 계획은 SHALL train 파일럿의 실측 토큰·시간·호출 수로 본 실험 행렬의 비용을 추정하고 사용자 승인 후 본 실행을 시작한다.
+
+#### Scenario: 본 실행 전 비용 승인
+- GIVEN 범용 에이전트 짝 조건과 ablation의 train 파일럿 실행 기록 및 확정한 실행 행렬이 있다
+- WHEN 본 실험을 시작하기 전에 비용을 추정한다
+- THEN 조건·모델별 사진당 토큰·시간과 200장 기준 총량 및 단가 기준일을 기록하고 사용자 승인 전에는 본 실행을 시작하지 않는다
+
+### Requirement: ExperimentSchedulePriority
+작업 체계는 SHALL 발표·최종 보고 일정에 맞춘 작업 우선순위와 축소 범위를 사용자 결정으로 기록하고 축소한 실험을 결과와 한계에 반영한다.
+
+#### Scenario: 일정 안에 끝나지 않는 범위
+- GIVEN 제출 제안서의 계획 일정(12/1 발표, 12/4 최종 보고)과 남은 구현·실험 작업이 있다
+- WHEN 일정 안에 모든 실험을 마칠 수 없다고 판단한다
+- THEN 우선순위와 축소 후보를 사용자에게 제시해 결정받고 축소한 조건을 수행한 것처럼 보고하지 않는다
 
 ### Requirement: ExperimentFailureAnalysis
 실패 분석은 SHALL 무처리보다 정확도가 악화된 사례를 열화 유형과 OCR 엔진별로 분석한다.
