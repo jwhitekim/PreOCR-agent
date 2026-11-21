@@ -9,3 +9,5 @@ __pycache__/
 .pytest_cache/
 # proposal document (kept locally, not tracked)
 *.docx
+# harness intermediate outputs
+_workspace*/
