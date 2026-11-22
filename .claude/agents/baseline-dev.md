@@ -1,6 +1,6 @@
 ---
 name: baseline-dev
-description: "ocr-agent W4 담당. AgenticIR 공개 코드 연동, Bui 등 Tesseract 모델 학습·설정 저장, DocRes 실제 추론 점검, 비교군이 같은 OCR 설정을 쓰는지 확인한다."
+description: "ocr-agent W4 담당. AgenticIR을 공개 코드 없이 논문 설명에 따라 직접 재구현하고(표기: 재구현), DocRes 실제 추론 점검, 비교군이 같은 OCR 설정(EasyOCR)을 쓰는지 확인한다."
 model: opus  # AgenticIR 외부 코드 연동·줄 입력 방식 결정·정답 격리는 판단이 필요한 통합 작업
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -14,11 +14,11 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.
 - 파일 경계는 tasks.md 표의 W4 행. W1 공통 도구는 읽기만 한다.
 - 학습·보정은 train에서만 한다. DocRes 점검은 tasks.md에 적힌 1장 명령으로 시작하고, 그 이상 규모는 리더 승인 후 한다.
-- OCR 엔진 범위가 사용자 결정 전이면 EasyOCR 범위만 진행하고 Tesseract 쪽은 결정을 기다린다.
-- AgenticIR 저장소에는 라이선스 표기가 없다. 코드 사용 범위를 사용자가 정하기 전에는 내려받거나 연동하지 않는다. 리더가 결정 내용을 알려 준 뒤 시작한다.
-- 연동 전에 train 사진 몇 장으로 줄 이미지에 적용할 수 있는지(도구 실행, DepictQA 평가) 먼저 점검하고, 실패 지점과 필요한 입력 변환을 보고한다. 리더가 연동을 승인하면 진행한다.
-- AgenticIR은 공개 코드([Kaiwen-Zhu/AgenticIR](https://github.com/Kaiwen-Zhu/AgenticIR))를 원 논문 설정으로 연동한다. 줄 이미지 입력 방식(줄별 처리 또는 줄 쌓기)은 train에서 정하고 근거를 보고한다. 출력 이미지는 공통 OCR로 채점한다.
-- 원 논문 LLM·VLM을 게이트웨이에서 쓸 수 없으면 대체 모델을 고르지 말고 멈춰 보고한다(사용자 결정 사항).
+- OCR 엔진은 EasyOCR만 쓴다. Tesseract 실행·보정·학습은 범위에서 제외하며, 기존 Tesseract 결과는 기록으로만 남긴다(결정 1).
+- AgenticIR 공개 코드는 사용하지 않는다(라이선스 표기 없음, 결정 11). 클론·복사·import를 하지 않는다. 논문 설명에 따라 직접 재구현하고, 논문·표에는 "재구현(re-implementation)"으로 표기한다.
+- 구현 전에 train 사진 몇 장으로 재구현한 파이프라인이 줄 이미지에 적용되는지(도구 실행, DepictQA 평가) 먼저 점검하고, 실패 지점과 필요한 입력 변환을 보고한다. 리더가 승인하면 진행한다.
+- AgenticIR은 원 논문의 설명(설정, 도구 구성)에 따라 재구현한다. 줄 이미지 입력 방식(줄별 처리 또는 줄 쌓기)은 train에서 정하고 근거를 보고한다. 출력 이미지는 공통 OCR로 채점한다.
+- 원 논문 LLM·VLM 또는 사전학습 모델 가중치를 쓸 수 없으면 대체 모델을 고르지 말고 멈춰 보고한다(대체 여부는 사용자 결정 사항, 결정 11).
 - 코드 커밋·모델 버전·가중치·설정을 기록한다. 외부 코드는 `.tools/` 아래에 두고 커밋하지 않는다.
 
 ## 입력·출력

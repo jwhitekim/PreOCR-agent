@@ -1,6 +1,6 @@
 ---
 name: ocr-vision-check
-description: "ocr-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG)와 smolagents(images 인자)가 train 줄 몽타주 이미지를 실제 모델 요청에 넣는지, 게이트웨이 경유 선택 모델이 그 이미지를 읽는지 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
+description: "ocr-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG), smolagents(images 인자), agent-base(Observation.images → LLM generate(images=...))가 train 줄 몽타주 이미지를 실제 모델 요청에 넣는지, 게이트웨이 경유 선택 모델이 그 이미지를 읽는지 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
 ---
 
 # 이미지 전달 검증 (W0)
@@ -19,7 +19,7 @@ OCR-ACI의 사진 보기 도구는 줄 몽타주 PNG를 에이전트가 본다�
 
 ## 프레임워크별 절차
 
-두 프레임워크 모두 같은 몽타주, 같은 확인 신호, 같은 질문을 쓴다. 질문 예: "이미지 맨 위에 적힌 숫자를 그대로 답하라."
+세 실행 경로 모두 같은 몽타주, 같은 확인 신호, 같은 질문을 쓴다. 질문 예: "이미지 맨 위에 적힌 숫자를 그대로 답하라."
 
 ### OpenHands
 
@@ -31,6 +31,13 @@ OCR-ACI의 사진 보기 도구는 줄 몽타주 PNG를 에이전트가 본다�
 
 - 경로: `images` 인자로 몽타주를 넘긴다. 받는 타입(PIL 이미지, 경로, 바이트 등)이 버전마다 다를 수 있으므로 시도한 타입별로 결과를 따로 기록한다. 도구 반환값으로 이미지를 돌려주는 경로도 OCR-ACI에 필요하면 같이 시험한다.
 - 요청 원문 확보: 모델 객체를 감싸 보내는 메시지를 기록하거나 게이트웨이 요청 기록을 쓴다.
+- 확인: OpenHands와 같은 기준으로 본다.
+
+### agent-base
+
+- 경로: 사진 보기 도구 결과를 `Observation.images`로 담고, LLM 호출에서 `generate(images=...)`로 넘긴다. LLM provider가 OpenAI 호환 게이트웨이를 거치는지 확인한다.
+- 요청 원문 확보: agent-base의 LLM 호출 로그나 게이트웨이 요청 기록을 쓴다. 로깅 수단이 없으면 멈추고 보고한다. agent-base 저장소는 수정하지 않는다.
+- OpenAI 호환 게이트웨이 provider가 agent-base에 없으면 이 점검은 멈추고, 변경 요청을 리더에게 보고한다(runtime-dev 오류 처리와 같다).
 - 확인: OpenHands와 같은 기준으로 본다.
 
 ## 판정
@@ -51,7 +58,7 @@ OCR-ACI의 사진 보기 도구는 줄 몽타주 PNG를 에이전트가 본다�
 ```
 날짜 / 프레임워크·버전 / 설정(최대 턴, 로깅 옵션 이름) / 게이트웨이 URL(키 제외) / 모델 ID
 입력: photo_id, 줄 ID, 몽타주 크기, 확인 신호 값
-smolagents images 인자 타입(해당 시)
+smolagents images 인자 타입, agent-base Observation.images 전달 형식(해당 시)
 요청 원문의 이미지 항목: 있음/없음 (로그 파일 경로)
 모델 응답 원문 / 판정
 ```
