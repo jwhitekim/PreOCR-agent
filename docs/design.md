@@ -295,6 +295,8 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 | ablation 방식(C−feedback·C−rollback·C−discrete·C−history) | 네 ablation 실행. 6절 표의 행 내용은 그대로 두며, 방식은 다른 구현·실험을 마친 뒤 마지막에 사용자와 토론해 정한다(2026-11-22 사용자 결정) |
 | 본 실험 비용 승인 | 본 실험 실행. 파일럿 실측으로 API 비용과 로컬 GPU 점유 시간을 추정해 보고한다 |
 | 발표·최종 보고 일정에 맞춘 우선순위와 축소 범위 | 축소 대상 조건·모델·ablation의 실행 |
+| smolagents 도구 결과 이미지 전달 방식(W0에서 기본 경로 전달 실패, 9절) | smolagents ± OCR-ACI 실행기의 사진 보기 경로 |
+| agent-base 계획 모듈이 이미지를 직접 받을지(W0에서 지각 모듈만 수신, 9절) | agent-base 에이전트 ± OCR-ACI 실행기 |
 | AgenticIR 원 논문 모델을 사용할 수 없을 때 대체할지 | 대체 모델이 필요한 AgenticIR 실행·결과 해석 |
 | 발표 템플릿 수령 | 발표 최종 편집·내보내기(템플릿은 사용자가 나중에 제공) |
 
@@ -351,6 +353,20 @@ W0는 사용자 결정과 비전 전달 검증을 먼저 처리한다. W1·W2가
 | 제출 | 계획/이미지 중 허용 형식, 줄 ID 대응·파일 경로·검사, 완료·실패·시간/턴 초과 상태, 공통 OCR 호출 경계 |
 | 실행 기록 | 조건·모델·엔진·사진·설정 식별자, 날짜·버전·종료 상태·턴·캐시 포함 토큰·시간·OCR/VLM 호출 수 |
 | 실행 구분 | 공통 200장 ID 목록, 조건·모델·엔진·반복별 독립 출력 경로, 재개·중복 실행 판정 키 |
+
+### W0 이미지 전달 검증 결과 (2026-11-22)
+
+입력: train `select_photos(seed=0, max_photos=1)` 사진 `6e0c439b6ee91bfd606bcee3d3649505`의 6줄 몽타주(966×426 PNG)와 맨 위에 그린 무작위 4자리 확인 신호. 신호 값은 프롬프트·파일명에 넣지 않았다. 요청 원문은 기록 프록시로 남겼다(`trajectories/W0/vision_check/runs/*.jsonl`, 커밋 제외). 모델: 로컬 ollama qwen3.8:27b·qwen3.6:35b-a3b(thinking 끔), 게이트웨이 claude-haiku-5.5·gpt-5-nano. 판정 기준은 `ocr-vision-check` 스킬을 따른다.
+
+| 프레임워크·버전 | 전달 경로 | 판정(모델 4개) | 근거·조건 |
+| --- | --- | --- | --- |
+| agent-base 51e5bad | `Observation.images` → 지각 모듈 `generate(images=...)` | 4개 모두 성공 | 요청에 이미지 1항목, 4개 모두 신호를 맞힘 |
+| agent-base 51e5bad | 계획 모듈 | 전달 없음(설계) | `planning.py:38`이 images를 넘기지 않아 계획 LLM은 지각 모듈의 텍스트 요약만 받는다 |
+| smolagents 1.26.0 | `run(..., images=[PIL])` 사용자 입력 첨부 | 4개 모두 성공 | 요청에 이미지 1항목, 4개 모두 신호를 맞힘 |
+| smolagents 1.26.0 | 도구 결과 이미지(PIL/AgentImage 반환) | 4개 모두 전달 실패 | `agents.py:1392-1399`가 이미지를 state에 저장하고 관찰에는 "Stored 'image.png' in memory." 문자열만 넣는다. 요청에 이미지 항목 없음 |
+| OpenHands SDK 1.63.1 | 사용자 메시지 `ImageContent`, 도구 결과 `ImageContent` | 4개 모두 성공(조건부) | 로컬 모델은 litellm 메타데이터상 비전 미지원으로 판정돼 기본 설정에서는 이미지가 빠진다. `LLM(capability_overrides={"supports_vision": True})`로 켜야 전달되며, thinking 끄기에는 `supports_reasoning_effort`·`supports_sampling_params` override도 필요하다. 게이트웨이 모델은 기본 설정으로 전달된다(gpt-5-nano는 Responses API의 `input_image`) |
+
+후속 조치(사용자 결정 필요, 7절): smolagents 도구 결과 이미지 전달 방식, agent-base 계획 모듈의 이미지 수신 여부.
 
 확정 후 W1은 도구 구현, W2는 런타임·실행기, W3는 실험 집계에서 이 경계를 사용한다. 수정이 필요하면 의존 작업을 멈추고 W0에 사유·관측 출력·영향을 보고한 뒤 경계를 갱신한다. 출력 스키마 불일치를 임의 보정하거나 사용자 결정을 추측하지 않는다. 공유 docs 편집과 파일 소유권 이관은 W0 한 명이 맡는다.
 
