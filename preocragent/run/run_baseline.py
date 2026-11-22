@@ -1,9 +1,9 @@
 """Fit and run the comparison methods with the same OCR and scoring.
 
-    python -m ocragent baseline fit --method fixed  --engine easyocr --max-photos 20
-    python -m ocragent baseline fit --method docres --engine easyocr --max-photos 20
-    python -m ocragent baseline fit --method bui    --engine easyocr --max-photos 200
-    python -m ocragent baseline run --method fixed  --engine easyocr --max-photos 100 --out trajectories/fixed_easyocr
+    python -m preocragent baseline fit --method fixed  --engine easyocr --max-photos 20
+    python -m preocragent baseline fit --method docres --engine easyocr --max-photos 20
+    python -m preocragent baseline fit --method bui    --engine easyocr --max-photos 200
+    python -m preocragent baseline run --method fixed  --engine easyocr --max-photos 100 --out trajectories/fixed_easyocr
 
 `fit` uses a validation split only (B-MOD valid/test are refused) and writes
 config/baselines/<method>_<engine>.yaml. `run` methods: none, fixed, bui,
@@ -61,7 +61,7 @@ def make_baseline(method: str, engine: str) -> Baseline:
         return Unprocessed()
     path = config_path(method, engine)
     if not path.exists():
-        raise SystemExit(f"{path} not found; run `python -m ocragent baseline fit --method {method} --engine {engine}`")
+        raise SystemExit(f"{path} not found; run `python -m preocragent baseline fit --method {method} --engine {engine}`")
     doc = load_yaml(path)
     if method == "fixed":
         return fixed.from_config(doc)

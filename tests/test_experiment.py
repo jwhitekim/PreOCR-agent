@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ocragent.agent import signals as sig
-from ocragent.agent.agent import AgentConfig
-from ocragent.run import experiment as ex
+from preocragent.agent import signals as sig
+from preocragent.agent.agent import AgentConfig
+from preocragent.run import experiment as ex
 
 from test_agent import CONFIG, lines, make_agent, plan  # noqa: E402
 
@@ -69,7 +69,7 @@ def test_report_warns_when_ocr_settings_differ(manifest):
 def test_run_skips_finished_and_records_failures(manifest, monkeypatch, capsys):
     path, m = manifest
     write_run(ex.run_dir(m, "fake", "none"), 0.3, 4)
-    from ocragent.run import run_agent, run_baseline
+    from preocragent.run import run_agent, run_baseline
     called = []
     monkeypatch.setattr(run_baseline, "cmd_run", lambda ns: called.append(("baseline", ns.method, ns.max_photos)))
 

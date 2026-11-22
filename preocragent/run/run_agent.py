@@ -1,6 +1,6 @@
 """Run the VLM agent photo by photo and score the result.
 
-    python -m ocragent agent --engine easyocr --max-photos 20 --out trajectories/agent_easyocr
+    python -m preocragent agent --engine easyocr --max-photos 20 --out trajectories/agent_easyocr
 
 The agent sees only line images. Ground truth is joined back after each
 photo is finished, for scoring. Writes one <photo>.traj.json per photo plus
@@ -88,7 +88,7 @@ def cmd_agent(a: argparse.Namespace, model: Model | None = None) -> None:
         cfg = AgentConfig(**{**cfg.__dict__, "reasoning_effort": a.reasoning_effort})
     judgment = Path(a.judgment or f"config/judgment/{a.engine}.yaml")
     if not judgment.exists():
-        raise SystemExit(f"{judgment} not found; run `python -m ocragent calibrate --engine {a.engine}` first")
+        raise SystemExit(f"{judgment} not found; run `python -m preocragent calibrate --engine {a.engine}` first")
     score_cfg = sig.ScoreConfig.load(judgment)
     model = model or make_model(cfg.model_id, cfg.temperature, cfg.reasoning_effort)
     agent = PreprocessAgent(model, make_engine(a.engine), a.engine, score_cfg, cfg)

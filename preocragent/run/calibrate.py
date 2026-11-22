@@ -6,9 +6,9 @@ true CER of that state. A ScoreConfig is good if, within a photo, the state
 with the higher score is also the state with the lower CER, because that is
 the comparison the agent makes when it keeps or rolls back a step.
 
-    python -m ocragent prepare --splits train --max-photos 40
-    python -m ocragent calibrate --engine easyocr --max-photos 40
-    python -m ocragent calibrate --engine easyocr --from-records trajectories/calibration/easyocr/records.jsonl
+    python -m preocragent prepare --splits train --max-photos 40
+    python -m preocragent calibrate --engine easyocr --max-photos 40
+    python -m preocragent calibrate --engine easyocr --from-records trajectories/calibration/easyocr/records.jsonl
 
 The test split (B-MOD valid) and the unlabelled test list are refused, so
 the chosen configuration cannot be tuned on test data (contract C4).
@@ -50,7 +50,7 @@ def collect_records(root, split, engine_name, plans, max_photos, seed, out_dir: 
     lines = bmod.select_photos(bmod.load_split(root, split), max_photos, seed)
     lines = [l for l in lines if bmod.image_path(root, l).exists()]
     if not lines:
-        raise SystemExit(f"no {split} images under {root}; run `python -m ocragent prepare --splits {split}`")
+        raise SystemExit(f"no {split} images under {root}; run `python -m preocragent prepare --splits {split}`")
     engine = make_engine(engine_name)
     vocab = sig.load_dictionary()
     parsed = {p: filters.validate_plan(filters.parse_plan(p), max_steps=None) for p in plans}

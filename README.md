@@ -20,8 +20,8 @@ pip install -e .
 mkdir -p data/b-mod
 curl -fL -o data/b-mod/b-mod_lines.zip "https://zenodo.org/api/records/15310982/files/b-mod_lines.zip/content"
 
-python -m ocragent prepare --splits valid
-python -m ocragent run --engine easyocr --max-photos 20 --out trajectories/easyocr_none
+python -m preocragent prepare --splits valid
+python -m preocragent run --engine easyocr --max-photos 20 --out trajectories/easyocr_none
 ```
 
 실행하면 난이도별·전체 CER/WER 표가 출력됩니다. `trajectories/easyocr_none/`에는 `predictions.txt`, `lines.jsonl`, `metrics.json`이 저장됩니다.

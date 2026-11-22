@@ -2,7 +2,7 @@
 
 Inputs are OCR outputs only (text + engine confidences). Nothing here may
 read ground-truth transcriptions or CER; calibration against CER happens in
-ocragent.run.calibrate on a validation split, and its chosen ScoreConfig is
+preocragent.run.calibrate on a validation split, and its chosen ScoreConfig is
 then frozen for the test split.
 
 Per line we measure the engine confidence and the share of alphabetic tokens

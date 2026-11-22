@@ -1,9 +1,9 @@
 """Experiment orchestration and analysis (RQ1, RQ2, ablations, cost, failures).
 
-    python -m ocragent experiment run    --manifest config/experiments/main.yaml
-    python -m ocragent experiment report --manifest config/experiments/main.yaml
-    python -m ocragent experiment rq2    --engine easyocr --max-photos 100
-    python -m ocragent experiment failures --manifest config/experiments/main.yaml
+    python -m preocragent experiment run    --manifest config/experiments/main.yaml
+    python -m preocragent experiment report --manifest config/experiments/main.yaml
+    python -m preocragent experiment rq2    --engine easyocr --max-photos 100
+    python -m preocragent experiment failures --manifest config/experiments/main.yaml
 
 All settings (judgement signals, baseline fits, agent configs) must already be
 fixed from validation data; nothing here writes to config/. B-MOD valid is

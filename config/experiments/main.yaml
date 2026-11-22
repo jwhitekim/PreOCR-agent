@@ -1,7 +1,7 @@
 # Main experiment on the held-out test split (B-MOD valid).
 # Fix every setting on validation data first:
-#   config/judgment/<engine>.yaml        (python -m ocragent calibrate)
-#   config/baselines/<method>_<engine>.yaml (python -m ocragent baseline fit)
+#   config/judgment/<engine>.yaml        (python -m preocragent calibrate)
+#   config/baselines/<method>_<engine>.yaml (python -m preocragent baseline fit)
 split: valid
 max_photos: null          # null = all 1,888 photos
 seed: 0

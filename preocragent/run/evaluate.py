@@ -2,13 +2,13 @@
 
 Examples:
     # extract the list files and the labelled valid split from the Zenodo zip
-    python -m ocragent prepare --splits valid
+    python -m preocragent prepare --splits valid
     # OCR + scoring on a 200-photo subset of the labelled split
-    python -m ocragent run --engine easyocr --max-photos 200 --out trajectories/easyocr_none
-    # same, with a fixed filter plan applied to every line (see ocragent.tools.filters)
-    python -m ocragent run --plan resize:2,median:1 --max-photos 200 --out trajectories/easyocr_r2m1
+    python -m preocragent run --engine easyocr --max-photos 200 --out trajectories/easyocr_none
+    # same, with a fixed filter plan applied to every line (see preocragent.tools.filters)
+    python -m preocragent run --plan resize:2,median:1 --max-photos 200 --out trajectories/easyocr_r2m1
     # score an existing prediction file ("filename transcription" per line)
-    python -m ocragent score --pred trajectories/easyocr_none/predictions.txt
+    python -m preocragent score --pred trajectories/easyocr_none/predictions.txt
 
 `run` writes predictions.txt in the official B-MOD submission format, a
 per-line lines.jsonl (prediction, confidences, errors) and metrics.json.
@@ -118,7 +118,7 @@ def cmd_prepare(a: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="ocragent", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="preocragent", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("prepare", help="extract B-MOD lists and line images")

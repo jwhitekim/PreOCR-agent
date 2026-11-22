@@ -1,6 +1,6 @@
 """Loader for the B-MOD line dataset (b-mod_lines.zip from Zenodo 15310981).
 
-Layout after `python -m ocragent prepare` (same as inside the zip):
+Layout after `python -m preocragent prepare` (same as inside the zip):
     <root>/{train,valid,test}.{easy,medium,hard}   "filename transcription" per line
     <root>/lines/<photo_hash>.jpg_rec_l<NNNN>.jpg  48 px high rectified line crops
 

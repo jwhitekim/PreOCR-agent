@@ -2,8 +2,8 @@ import cv2
 import numpy as np
 import pytest
 
-from ocragent.tools import filters
-from ocragent.tools.filters import LEVELS, TOOLS, PlanError, Step, apply_plan, parse_plan
+from preocragent.tools import filters
+from preocragent.tools.filters import LEVELS, TOOLS, PlanError, Step, apply_plan, parse_plan
 
 
 def text_line(h=48, w=400, angle=0.0, shadow=False):

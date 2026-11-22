@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from ocragent.agent import signals as sig
-from ocragent.environment.engines import OcrResult
-from ocragent.run import calibrate as cal
+from preocragent.agent import signals as sig
+from preocragent.environment.engines import OcrResult
+from preocragent.run import calibrate as cal
 
 VOCAB = frozenset({"the", "pose", "of", "object", "a", "i", "frame"})
 

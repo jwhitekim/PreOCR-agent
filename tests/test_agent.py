@@ -3,10 +3,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ocragent.agent import signals as sig
-from ocragent.agent.agent import AgentConfig, PreprocessAgent, sample_indices, stack_lines
-from ocragent.agent.models import ScriptedModel, parse_json_reply
-from ocragent.environment.engines import OcrResult
+from preocragent.agent import signals as sig
+from preocragent.agent.agent import AgentConfig, PreprocessAgent, sample_indices, stack_lines
+from preocragent.agent.models import ScriptedModel, parse_json_reply
+from preocragent.environment.engines import OcrResult
 
 CONFIG = Path(__file__).resolve().parents[1] / "config/agent/default.yaml"
 GOOD = "the pose of the object in the first frame"
@@ -149,7 +149,7 @@ def test_openai_compat_model_request_and_routing(monkeypatch):
     import io
     import json
 
-    from ocragent.agent import models
+    from preocragent.agent import models
 
     sent = {}
 
@@ -180,7 +180,7 @@ def test_reasoning_effort_reaches_request_and_config(monkeypatch, tmp_path):
     import io
     import json
 
-    from ocragent.agent import models
+    from preocragent.agent import models
 
     sent = {}
 
