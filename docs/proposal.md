@@ -9,7 +9,7 @@
 | v0.3 | 2026-11-20 | OpenHands CodeActAgent 기반 OCR-ACI로 제안 시스템 재구성, 여러 LLM·에이전트 비교와 ACI 구성요소 ablation을 필수 실험으로 지정, 논문을 ACI 중심 구성으로 변경, 논문·발표 계획과 남은 작업·선행 검증·사용자 결정·병렬 작업 계획 추가 |
 | v0.4 | 2026-11-20 | 사다리 비교를 여러 방법의 주 비교표로 교체, AgenticIR 비교군과 smolagents 짝 비교 추가, 주 비교표 EasyOCR·1회 실행 확정 |
 | v0.5 | 2026-11-21 | 빠진 작업 보완: 관련 연구·참고문헌·서론과 결론·그림, 본 실험 비용 추정과 일정 우선순위, 공통 과제문·OCR-ACI 지침 작성, AgenticIR 라이선스·줄 이미지 적용 가능성 점검, OCR-ACI를 LLM이 호출하는 도구와 도구 안의 가드레일(계획 검사·유지·복구·탐색 종료)로 구분하고 턴·시간 종료는 실행기로 분리, 논문은 에이전트 제안이되 방법론은 OCR-ACI만 소개 |
-| v0.6 | 2026-11-22 | 사용자 결정 반영: EasyOCR만 사용하고 Tesseract·합성 세트는 실험 범위에서 제외, 자체 루프 삭제, 제안 에이전트를 agent-base 에이전트 + OCR-ACI로 변경(agent-base는 의존성), 주 비교표에 agent-base 두 행 추가와 OpenHands·smolagents ± OCR-ACI의 일반화 확인 행 전환, AgenticIR 직접 재구현, 추가 범용 에이전트 제외, 최종 보고 12/3 23:59 CVPR 형식·발표 12/1 19장 이내, 산출물 커밋 제외 |
+| v0.6 | 2026-11-22 | 사용자 결정 반영: EasyOCR만 사용하고 Tesseract·합성 세트는 실험 범위에서 제외, 자체 루프 삭제, 제안 에이전트를 agent-base 에이전트 + OCR-ACI로 변경(agent-base는 의존성), 주 비교표에 agent-base 두 행 추가와 OpenHands·smolagents ± OCR-ACI의 일반화 확인 행 전환, AgenticIR 직접 재구현, 추가 범용 에이전트 제외, 최종 보고 12/3 23:59 CVPR 형식·발표 12/1 19장 이내, 산출물 커밋 제외, LLM은 로컬 주 모델 + 게이트웨이 추가 모델 2개(API 총액 $15 이내), 3절은 에이전트 결합을 한두 문장으로 |
 
 ## 왜 이 연구를 하는가
 
@@ -60,7 +60,7 @@ Yang et al., SWE-agent, NeurIPS 2024는 ACI를 에이전트가 사용할 명령�
 | 5 관련 연구·6 결론 | 관련 접근과의 관계, 확인한 기여와 한계 |
 | 부록 | 판단 신호 보정, 비교군 보정, 런타임·버전의 재현 세부 |
 
-2026-11-21 사용자 결정으로 이 논문은 이전 DSN-DDI Agent처럼 전문 에이전트를 제안하는 논문이다. 2026-11-22 사용자 결정으로 제안 에이전트는 agent-base 에이전트 + OCR-ACI이며(이전 OpenHands CodeActAgent + OCR-ACI 표기를 대체), 이름은 미정, 작성 시 확정한다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, ocr-agent는 이를 의존성으로 설치해 쓰고 코드를 복사하지 않는다. 다만 방법론은 SWE-agent처럼 ACI만 소개한다. 에이전트 프레임워크와 LLM은 기존 것을 그대로 쓰므로 3절에서 다루지 않고, OpenHands·smolagents + OCR-ACI는 같은 ACI가 다른 프레임워크에서도 효과가 있는지 보는 일반화 확인으로 4절에서만 다룬다.
+2026-11-21 사용자 결정으로 이 논문은 이전 DSN-DDI Agent처럼 전문 에이전트를 제안하는 논문이다. 2026-11-22 사용자 결정으로 제안 에이전트는 agent-base 에이전트 + OCR-ACI이며(이전 OpenHands CodeActAgent + OCR-ACI 표기를 대체), 이름은 미정, 작성 시 확정한다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, ocr-agent는 이를 의존성으로 설치해 쓰고 코드를 복사하지 않는다. 다만 방법론은 SWE-agent처럼 ACI만 소개한다. 에이전트 프레임워크와의 결합은 3절에서 한두 문장으로 두고(2026-11-22 사용자 결정, design 8절과 같음), OpenHands·smolagents + OCR-ACI는 같은 ACI가 다른 프레임워크에서도 효과가 있는지 보는 일반화 확인으로 4절에서만 다룬다.
 
 2절의 실패 후보는 시각적 인상과 OCR 오류의 불일치, 정답 없는 개선 판단 실패, 과처리 후 복구 실패, 긴 관찰로 인한 컨텍스트 낭비이다. 아직 관찰한 실패가 아니며, `ExperimentPilotFailureObservation`에 따라 train 검증 분할에서 확인한 사례만 본문 근거로 쓴다.
 

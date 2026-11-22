@@ -41,7 +41,7 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고 모델 ID·실행 설정을 기록하며, OpenHands·smolagents 짝 행의 반복 여부는 LLM 목록·비용 결정 때 함께 정한다.
 
 #### Scenario: 필수 여러 LLM 비교
-- GIVEN 모델 목록은 사용자 결정 필요이며 선택 후 모델별·프레임워크별 비전 전달을 검증한다
+- GIVEN 모델 목록은 design 7절의 결정(로컬 주 모델, 게이트웨이 추가 모델 claude-haiku-5.5·gpt-5-nano)을 따르며 모델별·프레임워크별 비전 전달을 검증한다
 - WHEN 검증에서 설정을 고정한 뒤 모델별 실험을 수행한다
 - THEN 각 모델에서 agent-base 에이전트 짝 행(과 결정된 경우 범용 에이전트 짝 행)을 같은 모델·공통 설정으로 비교하고 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
 
@@ -80,7 +80,7 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 #### Scenario: 본 실행 전 비용 승인
 - GIVEN 범용 에이전트 짝 조건과 ablation의 train 파일럿 실행 기록 및 확정한 실행 행렬이 있다
 - WHEN 본 실험을 시작하기 전에 비용을 추정한다
-- THEN 조건·모델별 사진당 토큰·시간과 200장 기준 총량 및 단가 기준일을 기록하고 사용자 승인 전에는 본 실행을 시작하지 않는다
+- THEN 조건·모델별 사진당 토큰·시간과 200장 기준 총량 및 단가 기준일을 기록하고, 로컬 모델은 GPU 점유 시간을, API 모델은 비용을 따로 보고하며 사용자 승인 전에는 본 실행을 시작하지 않는다
 
 ### Requirement: ExperimentSchedulePriority
 작업 체계는 SHALL 발표·최종 보고 일정에 맞춘 작업 우선순위와 축소 범위를 사용자 결정으로 기록하고 축소한 실험을 결과와 한계에 반영한다.

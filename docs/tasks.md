@@ -41,7 +41,8 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 아래는 모두 W0 담당이다. 미결정·미검증 항목과 연결된 작업은 보류한다. 예상과 다른 출력이나 결정 충돌은 해당 의존 작업을 멈추고 근거·영향을 보고하며, 해결 후 공통 기록을 갱신해 재개한다.
 
-- [ ] 여러 LLM 목록을 사용자에게 확인하고 모델 ID와 결정 날짜를 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
+- [x] 여러 LLM 목록을 사용자에게 확인하고 모델 ID와 결정 날짜를 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
+- [ ] W3: train 파일럿에서 로컬 주 모델(qwen3.8:27b·qwen3.6:35b-a3b)의 도구 호출 성공률·시간을 비교해 주 모델과 thinking 설정을 정하고 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
 - [x] OpenHands·smolagents 외 추가 범용 에이전트를 넣지 않는다는 사용자 결정(2026-11-21)을 기록하고 비교 대상을 두 개로 확정한다. (근거: ExperimentAgentComparison)
 - [x] 주 비교표의 EasyOCR 확정과 Tesseract 실험 범위 제외(2026-11-21 사용자 결정)를 기록하고 기존 Tesseract 결과는 기록으로만 남긴다. (근거: ExperimentEngineScope)
 - [x] 합성 세트를 만들지 않는다는 사용자 결정(2026-11-21, API 비용)을 기록하고 W5와 RQ1 합성 세트 보고를 제외로 정리한다. (근거: EvaluationSyntheticScope)
