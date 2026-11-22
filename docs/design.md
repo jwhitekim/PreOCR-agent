@@ -1,4 +1,4 @@
-# 공통 기술 설계 v0.5
+# 공통 기술 설계 v0.6
 
 상위 기준은 [contract.md](contract.md)이다. 이 문서는 구현 방식과 미정 사항을 관리한다. spec에는 관찰 가능한 요구사항만, 작업 상태에는 [tasks.md](tasks.md)를 사용한다.
 
@@ -10,23 +10,24 @@
 | --- | --- |
 | `ocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
 | `ocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
-| `ocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`) |
+| `ocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`, 삭제 예정) |
 | `ocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
-| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
-| `config/` | 에이전트 설정(`agent/default.yaml`), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
+| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`, 삭제 예정), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
+| `config/` | 에이전트 설정(`agent/default.yaml`, 삭제 예정), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
 | `tests/` | 단위 테스트 |
 | `trajectories/` | 실행 산출물. git에서 제외한다 |
 
-현재 진입점은 `python -m ocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `pyproject.toml`의 패키지 탐색은 `ocragent*`만 포함하므로 새 루트 패키지를 택하면 설치·마운트 경로도 검증해야 한다. 새 의존성과 패키지 노출은 W2가 담당한다.
+현재 진입점은 `python -m ocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `agent` 진입점은 2026-11-21 사용자 결정에 따라 자체 루프와 함께 제거 예정이다(삭제 시점은 9절). `pyproject.toml`의 패키지 탐색은 `ocragent*`만 포함하므로 새 루트 패키지를 택하면 설치·마운트 경로도 검증해야 한다. 새 의존성과 패키지 노출은 W2가 담당한다.
 
 목표 구조는 이전 DDI 저장소의 IPython 도구 패키지·런타임·microagent·실행기 분리를 참고한다. 아래 이름은 제안이며 미정, 구현 시 확정한다. 현재 디렉터리가 이 구조로 바뀌었다는 뜻은 아니다.
 
 | 제안 경로 | 목표 역할 |
 | --- | --- |
-| `ocraci/` | 두 프레임워크가 공유하는 OCR-ACI 도구 인터페이스. 기존 필터·판단 신호 연결 |
-| `runtime/` | ACI 없는 조건과 + OCR-ACI 조건의 공통·전문 실행 환경 |
+| `ocraci/` | 여러 에이전트 실행 환경이 공유하는 OCR-ACI 도구 인터페이스. 기존 필터·판단 신호 연결 |
+| `runtime/` | ACI 없는 조건과 + OCR-ACI 조건의 공통·전문 실행 환경. ACI 없는 조건에는 기존 필터 모음 코드를 넣지 않음(2026-11-21 사용자 결정) |
 | `microagent/` | OCR-ACI 도구 사용 지침. 프레임워크별 전달 방식은 미정 |
-| `agent_runner/` | OpenHands·smolagents 실행, 조건별 설정, 사진 입력 격리와 제출 수집 |
+| `agent_runner/` | OpenHands·smolagents·agent-base 실행, 조건별 설정, 사진 입력 격리와 제출 수집 |
+| agent-base 패키지(`/home/prml/workspace/agent-base`, 외부 의존성) | 제안 에이전트의 5개 모듈(지각·계획·행동·피드백·메모리) 프레임워크. 설치해 쓰며 코드를 복사하지 않음(2026-11-22 사용자 결정) |
 
 ## 1. evaluation: 데이터와 지표
 
@@ -36,11 +37,11 @@
 
 `Line.photo_id`는 파일명의 `.jpg_rec_` 앞부분이다. `group_by_photo`는 이를 기준으로 줄을 묶는다. `select_photos`는 사진 ID를 정렬하고 seed로 섞어 사진 단위로 선택하므로, 선택 대상 난이도 안에서 한 사진의 줄이 표본 추출 때문에 일부만 잘리지 않는다. `--max-photos` 기본값은 제한 없음, seed 기본값은 0이다.
 
-B-MOD valid는 테스트 전용이다. 원 논문의 페이지 템플릿 단위 8:1:1 분할을 유지한다. 합성 세트가 아직 없어 검증은 B-MOD train 일부에서 한다(3·5절). 합성 세트를 만들면 그 검증 분할도 함께 쓴다. 정답 사용과 분리 원칙은 [contract.md C4](contract.md#c4-정답-사용과-데이터-분리)를 인용한다.
+B-MOD valid는 테스트 전용이다. 원 논문의 페이지 템플릿 단위 8:1:1 분할을 유지한다. 합성 세트는 만들지 않으므로(2026-11-21 사용자 결정) 검증은 B-MOD train 일부에서 한다(3·5절). 정답 사용과 분리 원칙은 [contract.md C4](contract.md#c4-정답-사용과-데이터-분리)를 인용한다.
 
 ### 합성 열화 세트
 
-arXiv PDF에서 본문 줄 텍스트와 좌표를 추출하고, 렌더링 페이지에 Augraphy를 적용한다. 수식·표·캡션을 제외하며, 추출한 줄 좌표로 OCR 결과를 정답 줄에 대응시킨다. 논문 또는 페이지 원본 단위로 검증·테스트를 분리하고 같은 원본의 열화 변형도 함께 배정한다. 생성·로딩은 아직 구현 전이며 이번 범위에 포함할지는 사용자 결정 필요이다. 포함 결정 후 PDF 선정·렌더링 해상도·열화 구성·줄 대응·분할 규모는 검증에서 확정한다. 제외 결정 시 기존 합성 세트 요구의 미충족 범위와 RQ1 보고 범위를 문서에 남기고 contract C4·C6은 유지한다.
+arXiv PDF에서 본문 줄 텍스트와 좌표를 추출하고, 렌더링 페이지에 Augraphy를 적용한다. 수식·표·캡션을 제외하며, 추출한 줄 좌표로 OCR 결과를 정답 줄에 대응시킨다. 논문 또는 페이지 원본 단위로 검증·테스트를 분리하고 같은 원본의 열화 변형도 함께 배정한다. 이번 범위에서 제외한다(2026-11-21 사용자 결정). 생성·로딩은 구현하지 않으며, 기존 합성 세트 요구의 미충족 범위와 W5·RQ1의 합성 세트 보고 제외는 7절에 남긴다. contract C4·C6은 유지한다.
 
 ### OCR 어댑터
 
@@ -51,7 +52,7 @@ arXiv PDF에서 본문 줄 텍스트와 좌표를 추출하고, 렌더링 페이
 | EasyOCR | `Reader(['en'], gpu=True, verbose=False)`가 기본. B-MOD 줄 전체를 하나의 수평 상자로 `recognize`에 전달하며 CRAFT 검출은 건너뛴다. 컬러 입력은 BGR에서 회색조로 변환한다. 반환 인식 항목의 텍스트를 공백으로 연결하고 항목별 신뢰도를 보존한다. |
 | Tesseract | 언어 `eng`, `--psm 7`이 기본. `image_to_data`에서 비어 있지 않고 신뢰도가 음수가 아닌 단어만 취하며 신뢰도를 100으로 나눈다. |
 
-제안서의 일반적인 EasyOCR 구성 설명과 달리, 현재 줄 이미지 평가는 검출기를 사용하지 않는다. EasyOCR 신뢰도 목록은 인식 항목 단위이며 Tesseract의 단어별 목록과 단위를 혼동하지 않는다. 합성 페이지에서 검출·줄 대응을 어떻게 연결할지는 미정, 구현 시 확정한다.
+제안서의 일반적인 EasyOCR 구성 설명과 달리, 현재 줄 이미지 평가는 검출기를 사용하지 않는다. EasyOCR 신뢰도 목록은 인식 항목 단위이며 Tesseract의 단어별 목록과 단위를 혼동하지 않는다. 합성 페이지의 검출·줄 대응은 합성 세트 제외(2026-11-21 사용자 결정)에 따라 다루지 않는다.
 
 Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 `.tools/tesseract/bin/tesseract` → PATH 순으로 찾는다. 찾지 못하면 오류를 낸다. 확인된 환경은 `.venv`의 system-site-packages, easyocr 1.7.2, pytesseract, rapidfuzz와 Tesseract 5.5.3이다. 데이터·결과·환경·바이너리는 각각 git에서 제외된 `data/`, `trajectories/`, `.venv/`, `.tools/`에 있다.
 
@@ -91,7 +92,7 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 | `bg_normalize` | 7×7 팽창 후 미디언 배경 커널 21 / 41 / 81로 나눔 |
 | `deskew` | 투영 분산 최대 각도 탐색 범위 ±2 / ±5 / ±10°, 0.5° 간격 |
 
-이 값은 B-MOD 48px 줄 이미지에 맞춘 1차 값이다. 조정이 필요하면 검증 분할에서만 하고, 합성 페이지에서는 크기 의존 값(배경 커널 등)을 다시 확인한다. 회색조 열기는 밝은 점을 지워 글자를 두껍게, 닫기는 어두운 점을 지워 획을 가늘게 만든다.
+이 값은 B-MOD 48px 줄 이미지에 맞춘 1차 값이다. 조정이 필요하면 검증 분할에서만 한다. 합성 페이지는 만들지 않으므로(2026-11-21 사용자 결정) 크기 의존 값을 합성 페이지에서 다시 확인하는 절차는 두지 않는다. 회색조 열기는 밝은 점을 지워 글자를 두껍게, 닫기는 어두운 점을 지워 획을 가늘게 만든다.
 
 범위는 [contract.md C2](contract.md#c2-연구-범위)를 따른다. 휘어짐 펴기 등 기하 보정은 제외하고 기울기 보정은 후보에 둔다. B-MOD 줄 이미지는 이미 보정된 상태라 기울기 보정의 효과가 작을 수 있으며, 이는 실험에서 확인한다.
 
@@ -118,25 +119,27 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 | EasyOCR | 0.5 | on | 0 | 0.838 (0.771) |
 | Tesseract | 0.75 | on | 0 | 0.837 (0.669) |
 
+Tesseract 행은 기록으로만 남기며 실험 범위에서 제외한다(2026-11-21 사용자 결정).
+
 경계는 [contract.md C4–C5](contract.md#c4-정답-사용과-데이터-분리)를 따른다.
 
 ## 4. ocr-aci: 범용 에이전트의 전문화
 
 ### 현재 구현과 목표 실행기
 
-현재 `ocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). `run_agent.py`는 모델 ID·응답 모델 ID·토큰 사용량과 사진별 OCR·VLM 호출 수를 저장한다. 이 경로를 새 OpenHands·smolagents 실행과 구분한다.
+현재 `ocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). `run_agent.py`는 모델 ID·응답 모델 ID·토큰 사용량과 사진별 OCR·VLM 호출 수를 저장한다. 이 경로를 새 OpenHands·smolagents 실행과 구분한다.
 
-사용자 결정은 OpenHands와 smolagents 각각에 OCR-ACI를 붙여 제안 시스템으로 비교하는 것이다. LLM 목록은 사용자 결정 필요이다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번 버전은 train 검증 파일럿으로 확정해 기록한다. 여러 모델은 OpenAI 호환 게이트웨이로 호출하되 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
+2026-11-22 사용자 결정에 따라 제안 에이전트는 agent-base 에이전트 + OCR-ACI이다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, ocr-agent는 이를 의존성으로 설치해 쓰고 코드는 복사하지 않는다. 비교는 agent-base 에이전트 ± OCR-ACI와 OpenHands·smolagents 각각의 ± OCR-ACI로 하며, OpenHands·smolagents 짝 행은 같은 ACI의 일반화 확인 행이다(2026-11-22 사용자 결정). LLM 목록은 사용자 결정 필요이다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번 버전은 train 검증 파일럿으로 확정해 기록한다. 여러 모델은 OpenAI 호환 게이트웨이로 호출하되 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
 
 | 행 정의 | 실행과 제공 환경 |
 | --- | --- |
 | 무처리 | 에이전트 없이 줄 이미지를 고정 OCR에 입력하는 비에이전트 행 |
-| 범용 에이전트(ACI 없음) | OpenHands, smolagents 각각에 해당 사진의 줄 이미지·OpenCV·OCR 엔진 제공. OCR-ACI 코드·지침은 포함하지 않음 |
-| 범용 에이전트 + OCR-ACI | 각 프레임워크의 공통 기반에 OCR-ACI 도구 패키지·지침·필요한 전문 실행 환경만 추가한 제안 시스템 |
+| 범용 에이전트(ACI 없음) | OpenHands, smolagents, agent-base 각각에 해당 사진의 줄 이미지·OpenCV·OCR 엔진 제공. OCR-ACI 코드·지침과 기존 필터 모음 코드는 포함하지 않음 |
+| 범용 에이전트 + OCR-ACI | 각 프레임워크의 공통 기반에 OCR-ACI 도구 패키지·지침·필요한 전문 실행 환경만 추가. agent-base + OCR-ACI가 제안 에이전트, OpenHands·smolagents + OCR-ACI는 같은 ACI의 일반화 확인 행 |
 
-각 프레임워크의 짝 행은 같은 LLM·프레임워크 버전, temperature 0, 같은 최대 턴, 웹 브라우징·MCP 끔, 같은 과제문을 쓴다. + OCR-ACI 행에만 도구 패키지·지침을 추가한다. 최대 턴·시간 제한·과제문은 미정, 구현 시 확정하며 이전 연구의 30턴을 옮기지 않는다. ACI 없는 범용 에이전트에 기존 필터 모음 코드를 줄지는 사용자 결정 필요이며, 원시 실행 재료와 전용 ACI의 경계를 기록한다.
+각 프레임워크의 짝 행은 같은 LLM·프레임워크 버전, temperature 0, 같은 최대 턴, 웹 브라우징·MCP 끔, 같은 과제문을 쓴다. + OCR-ACI 행에만 도구 패키지·지침을 추가한다. 최대 턴·시간 제한·과제문은 미정, 구현 시 확정하며 이전 연구의 30턴을 옮기지 않는다. ACI 없는 범용 에이전트에는 기존 필터 모음 코드를 제공하지 않는다(2026-11-21 사용자 결정). 원시 실행 재료와 전용 ACI의 경계는 위 행 정의로 기록한다.
 
-OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 두 프레임워크에서 같은 도구 동작·판단 규칙으로 쓴다. 지침 전달 방식(OpenHands microagent, smolagents 시스템 프롬프트/도구 설명)은 미정, 구현 시 확정한다. smolagents의 버전 고정·images 인자 전달·실행 샌드박스·최대 스텝도 미정, 구현 시 확정한다. images 인자 타입이 버전마다 다르므로 버전을 반드시 기록하고 이미지 전달을 검증한다.
+OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 OpenHands·smolagents·agent-base에서 같은 도구 동작·판단 규칙으로 쓴다. 지침 전달 방식(OpenHands microagent, smolagents 시스템 프롬프트/도구 설명)은 미정, 구현 시 확정한다. smolagents의 버전 고정·images 인자 전달·실행 샌드박스·최대 스텝도 미정, 구현 시 확정한다. images 인자 타입이 버전마다 다르므로 버전을 반드시 기록하고 이미지 전달을 검증한다.
 
 ### 도구 인터페이스와 내부 상태
 
@@ -151,13 +154,21 @@ OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 두 
 | 상태·이력 조회 | 현재 최고 상태와 시도별 계획·점수·유지/복구 요약만 반환 |
 | 제출 | 현재 최고 상태의 전처리 결과 확정 |
 
-기존 자체 루프의 상태 전이·rollback·종료 규칙은 ACI 도구 내부로 옮긴다. 단계 누적이 아닌 계획 단위로 비교하며, `signals.improved`가 참일 때만 현재 상태를 바꾼다. 아니면 계획·이미지·줄별 OCR 결과·신호·점수의 대응을 복구한다. VLM의 설명은 판정에 쓰지 않는다.
+OCR-ACI는 LLM이 호출하는 위 네 도구와, 도구 안에서 자동으로 적용되는 가드레일(제어 규칙)로 나눈다. 가드레일은 도구가 아니다. LLM이 호출하거나 끌 수 없고, OCR-ACI 패키지에 들어 있으므로 짝 행의 차이에 포함된다. 논문에서는 판정과 탐색 종료를 인터페이스 안의 제어 규칙으로 두었다고 밝히고 도구로 소개하지 않는다.
+
+| 가드레일 | 적용 위치와 동작 |
+| --- | --- |
+| 계획 검사 | 계획 시도: 허용 도구·수준·길이·형식 위반을 OCR 없이 거부 |
+| 유지·복구 | 계획 시도: `signals.improved`가 참일 때만 현재 상태를 바꾸고, 아니면 계획·이미지·줄별 OCR 결과·신호·점수의 대응을 복구. VLM의 설명은 판정에 쓰지 않음 |
+| 탐색 종료 | 계획 시도: 예산·정체·오류 한도에 도달하면 이후 계획을 OCR 없이 거부하고 최고 상태를 확정한 뒤 제출을 안내 |
+
+기존 자체 루프의 상태 전이·rollback·탐색 종료 규칙은 이 가드레일로 옮기며, 단계 누적이 아닌 계획 단위로 비교한다. 에이전트 실행 종료(최대 턴·시간 한도)와 미제출 처리는 ACI가 아니라 실행기가 맡고 짝 행에 같게 적용한다.
 
 [contract.md C5](contract.md#c5-판단과-복구)는 제안 시스템인 + OCR-ACI 행에 적용한다(2026-11-20 사용자 결정). ACI 없는 범용 에이전트는 대조 조건이므로 유지·복구를 스스로 판단하며, 이 차이를 짝 행에서 비교한다.
 
 계획은 허용 도구, 파라미터 수준 1·2·3, 최대 3단계를 실행 전에 검사한다. 알 수 없는 도구·수준이나 길이 초과·형식 오류는 OCR 없이 오류 피드백을 반환한다. 이미 시도한 계획은 OCR 없이 무개선으로 센다. 계획 평가 1회는 사진의 모든 줄에 같은 계획을 적용하는 것이므로 줄 수만큼 OCR을 호출한다.
 
-1차 값은 무처리를 포함한 계획 평가 예산 6회, 연속 무개선 2회, 형식 오류 2회 허용(초과 시 종료), 입력 줄 최대 6개이다. 예산 도달·개선 정체·허용 오류 횟수 초과 또는 제출 중 먼저 발생한 조건에서 탐색을 끝내고 최고 판단 점수 상태를 확정한다. 동점은 먼저 도달한 상태를 유지한다. 이 값과 지침·프롬프트 조정은 train 검증 분할에서만 한다. 정상 종료의 최고 상태 확정과 실행기의 제출 수락은 구분한다.
+1차 값은 무처리를 포함한 계획 평가 예산 6회, 연속 무개선 2회, 형식 오류 2회 허용(초과 시 종료), 입력 줄 최대 6개이다. 예산 도달·개선 정체·허용 오류 횟수 초과 또는 제출 중 먼저 발생한 조건에서 탐색을 끝내고 최고 판단 점수 상태를 확정한다. 동점은 먼저 도달한 상태를 유지한다. 이 값과 지침·프롬프트 조정은 train 검증 분할에서만 한다. 정상 종료의 최고 상태 확정과 실행기의 제출 수락은 구분한다. 탐색이 끝나도 에이전트가 제출하지 않으면 아래 규칙대로 미제출로 처리한다.
 
 ### 제출·채점과 정답 격리
 
@@ -181,16 +192,16 @@ baselines의 직접 의존은 evaluation과 filter-tools뿐이다. 에이전트�
 | 고정 파이프라인 | Tesseract 문서의 크기 조정 → 이진화(Otsu·적응형) → 노이즈 제거(미디언) → 팽창/침식(회색조 열기·닫기) → 기울기 보정 5단계를 모든 줄에 같게 적용한다. 단계 순서는 고정하고 단계별 변형·수준만 좌표 하강(최대 2회 반복)으로 검증 코퍼스 CER이 가장 낮게 고른다. 시작점은 `resize:2, otsu:2, median:1, morph_open:1, deskew:1`이다. |
 | Bui 등 | 후보는 무처리와 도구별 단계 2(총 14개)이다. 검증 사진마다 후보별 CER을 구해 가장 낮은 후보를 라벨로 삼고(동률은 목록 앞쪽), 작은 CNN(합성곱 4블록, 입력 32×384 회색조)을 줄 단위로 학습한다. 사진 단위로 줄별 확률을 평균해 하나를 고르며, 15 epoch, Adam 1e-3, 클래스 빈도 역가중을 쓴다. 가중치는 설정 옆 `config/baselines/bui_<engine>.pt`에 둔다. |
 | DocRes | 공개 코드(github.com/ZZZHANG-jx/DocRes, MIT, 커밋 `d3e3a18`)를 `.tools/DocRes`에, 가중치 `docres.pkl`(183MB)을 저자 HF Space `qubvel-hf/documents-restoration`에서 받는다. 범위 안 작업 deshadowing·appearance·deblurring 중 검증 CER로 하나를 고른다. dewarping·end2end는 MBD 경계 모델이 필요한 기하 보정이라 제외한다. 원본 `inference.py`는 MBD를 import하므로 쓰지 않고, 같은 프롬프트·추론 절차를 배열 입력으로 다시 썼다. 원본 `utils.py`는 NumPy 1.24에서 없어진 `np.bool`을 써서 import되지 않으므로, 거기서 쓰던 `convert_state_dict`와 `stride_integral`도 같은 동작으로 옮겼다. 외부 코드에서는 모델 정의만 import한다. 페이지로 학습된 모델이라 사진의 줄들을 세로로 쌓아 한 번에 복원한 뒤 줄로 다시 자른다. 줄 사이 간격과 여백은 각 줄의 테두리 색으로 채운다(흰색으로 채우면 배경 추정이 틀어져 appearance 결과가 어두워졌다). 가중치는 `weights_only=True`로 읽는다. |
-| AgenticIR | Zhu et al., ICLR 2025의 공개 코드([Kaiwen-Zhu/AgenticIR](https://github.com/Kaiwen-Zhu/AgenticIR))와 원 논문 설정으로 복원하고 출력 이미지를 공통 OCR로 채점한다. 추론에서 테스트 정답을 격리하고 코드 커밋·LLM/VLM 버전·도구 가중치·설정을 기록한다. 줄별 처리 또는 DocRes처럼 줄을 쌓는 입력 방식과 모델·가중치 세부는 미정, 구현 시 확정한다. 원 논문 모델을 게이트웨이에서 사용할 수 없을 때의 대체는 사용자 결정 필요이다. |
+| AgenticIR | Zhu et al., ICLR 2025의 논문 설명에 따라 직접 재구현한다(2026-11-22 사용자 결정). 공개 코드([Kaiwen-Zhu/AgenticIR](https://github.com/Kaiwen-Zhu/AgenticIR))는 라이선스 표기가 없어 사용하지 않는다. 출력 이미지는 공통 OCR로 채점하며, 논문·표에는 '재구현(re-implementation)'으로 표기한다. 추론에서 테스트 정답을 격리하고 재구현 코드 커밋·LLM/VLM 버전·도구 가중치·설정을 기록한다. 줄별 처리 또는 DocRes처럼 줄을 쌓는 입력 방식과 모델·가중치 세부는 미정, 구현 시 확정한다. 원 논문 모델을 게이트웨이에서 사용할 수 없을 때의 대체는 사용자 결정 필요이다. |
 | Oracle | 탐색 범위는 무처리와 모든 도구·단계의 단일 적용(40개)이다. 정답으로 사진별 CER이 가장 낮은 후보를 고르고 동률은 목록 앞쪽을 택한다. `uses_ground_truth: true`로 표시하며, 테스트 일부(`--max-photos`)에서 그 범위 안의 상한으로만 보고한다. |
 
-AgenticIR은 사진별 선택·반성·rollback을 DepictQA의 VLM 화질 평가로 판단한다. OCR 기준 판단의 필요성을 비교하지만 딥러닝 복원 도구 공간도 다르므로 판단 신호만의 효과로 단정하지 않는다.
+AgenticIR은 사진별 선택·반성·rollback을 DepictQA의 VLM 화질 평가로 판단한다. OCR 기준 판단의 필요성을 비교하지만 딥러닝 복원 도구 공간도 다르므로 판단 신호만의 효과로 단정하지 않는다. 직접 재구현한 비교군이므로 원 구현과의 차이도 결과 해석에 함께 밝힌다.
 
-현재 `config/baselines/`에는 EasyOCR용 Bui YAML·가중치가 있고 Tesseract용 `bui_tesseract.yaml`·`.pt`는 없다. fixed·docres YAML은 두 엔진 모두 있다. Bui 완료 범위는 EasyOCR이며, Tesseract 평가를 포함하기로 결정하면 train 검증 학습·설정 저장을 마쳐야 한다.
+현재 `config/baselines/`에는 EasyOCR용 Bui YAML·가중치가 있고 Tesseract용 `bui_tesseract.yaml`·`.pt`는 없다. fixed·docres YAML은 두 엔진 모두 있다. Bui 완료 범위는 EasyOCR이다. Tesseract는 실험 범위에서 제외했으므로(2026-11-21 사용자 결정) Tesseract용 학습·설정 저장은 실험에 필요하지 않다.
 
 `tests/test_baselines.py`의 DocRes 검사는 AST로 적용 작업과 안전한 로딩 표현을 확인하며 실제 추론을 실행하지 않는다. `.tools/DocRes/models/restormer_arch.py`와 `.tools/DocRes/checkpoints/docres.pkl`은 로컬에 있으나, 이를 테스트 추론의 통과로 보지 않는다. 보정 기록과 별도로 train에서 실제 복원→공통 OCR→산출물 저장을 점검한다.
 
-2026-10-30 기준 보정 결과(B-MOD train, seed 0, 보정에 쓴 데이터에서 잰 CER):
+2026-10-30 기준 보정 결과(B-MOD train, seed 0, 보정에 쓴 데이터에서 잰 CER). Tesseract 열은 기록으로만 남기며 실험 범위에서 제외한다.
 
 | 비교군 | EasyOCR | Tesseract |
 | --- | --- | --- |
@@ -206,7 +217,7 @@ RQ1·RQ2는 [contract.md C1](contract.md#c1-연구-질문)을 따른다. 주 비
 
 | 비교 | 분석 대상 |
 | --- | --- |
-| 주 비교표(비에이전트·AgenticIR·범용 에이전트 ± OCR-ACI) | 무처리 대비 각 방법의 CER/WER, 제출 완료율·효율. AgenticIR과 + OCR-ACI는 화질 기준과 OCR 기준 판단을 비교하되 도구 공간 차이를 함께 해석 |
+| 주 비교표(비에이전트·AgenticIR·범용 에이전트 ± OCR-ACI) | 무처리 대비 각 방법의 CER/WER, 제출 완료율·효율. AgenticIR과 agent-base + OCR-ACI는 화질 기준과 OCR 기준 판단을 비교하되 도구 공간 차이를 함께 해석 |
 | 범용 에이전트 짝 비교 | OpenHands와 smolagents 각각에서 같은 LLM·공통 설정으로 ACI 유무의 효과 비교 |
 | 여러 LLM | 범용 에이전트 블록을 모델별 반복. 비에이전트·원 논문 고정 설정의 AgenticIR 결과는 공통 사용 |
 | RQ2 | 고정한 판단 신호와 실제 오류율의 일치·불일치, 열화·엔진별 한계 |
@@ -220,23 +231,25 @@ RQ1·RQ2는 [contract.md C1](contract.md#c1-연구-질문)을 따른다. 주 비
 | | Bui 등 | − | | |
 | | DocRes | − | | |
 | 복원 에이전트 | AgenticIR | 원 논문 설정 | | |
-| 범용 에이전트 | OpenHands | LLM 1 | | |
-| | OpenHands + OCR-ACI | LLM 1 | | |
+| 범용 에이전트 | agent-base 에이전트 (ACI 없음) | LLM 1 | | |
+| | agent-base 에이전트 + OCR-ACI (제안) | LLM 1 | | |
+| | OpenHands | LLM 1 | | |
+| | OpenHands + OCR-ACI (일반화 확인) | LLM 1 | | |
 | | smolagents | LLM 1 | | |
-| | smolagents + OCR-ACI | LLM 1 | | |
+| | smolagents + OCR-ACI (일반화 확인) | LLM 1 | | |
 
-위에서 아래로 무처리 대비 각 방법의 에이전트 효과를 읽고, AgenticIR ↔ + OCR-ACI에서 판단 기준의 차이를, 같은 에이전트의 짝 행에서 ACI 효과를 본다. 비에이전트와의 차이도 전처리·도구 공간 차이를 고려해 해석한다.
+위에서 아래로 무처리 대비 각 방법의 에이전트 효과를 읽고, AgenticIR ↔ agent-base + OCR-ACI에서 판단 기준의 차이를, 같은 에이전트의 짝 행에서 ACI 효과를 본다. 비에이전트와의 차이도 전처리·도구 공간 차이를 고려해 해석한다.
 
-ACI 구성요소 ablation은 네 조건 모두 필수이며, 대표 에이전트인 OpenHands + OCR-ACI를 대상으로 같은 모델·평가 대상·OCR 설정에서 비교한다. 아래 ablation 이름의 C는 OpenHands + OCR-ACI를 가리킨다.
+ACI 구성요소 ablation은 네 조건 모두 필수이며, 대표 에이전트인 agent-base 에이전트 + OCR-ACI를 대상으로 같은 모델·평가 대상·OCR 설정에서 비교한다. 아래 ablation 이름의 C는 agent-base 에이전트 + OCR-ACI를 가리킨다. 대상 이름만 2026-11-22 사용자 결정에 따라 바꾸었고, ablation 방식은 사용자 결정 대기다.
 
-| 조건 | OpenHands + OCR-ACI에서 바꾸는 요소 |
+| 조건 | agent-base 에이전트 + OCR-ACI에서 바꾸는 요소 |
 | --- | --- |
 | C−feedback | OCR 텍스트·신뢰도를 LLM에 숨김. 기존 `image_only`에 대응 |
-| C−rollback | 신호 확인 없이 첫 유효 계획을 채택하고 종료. 기존 `no_reflection`에 대응 |
+| C−rollback | 유지·복구 가드레일을 꺼서 신호 확인 없이 첫 유효 계획을 채택하고 탐색 종료. 도구 구성은 그대로 둠. 기존 `no_reflection`에 대응 |
 | C−discrete | 이산 3수준 대신 자유 파라미터 허용, 관련 입력 검사 완화. 허용 범위·검사 세부는 미정, 구현 시 확정 |
 | C−history | 이력 요약 대신 전체 관찰 유지 |
 
-ACI 없는 OpenHands의 실패 유형은 본 실험 전에 train 검증 분할에서 관찰·분류한다. 시각적 인상과 OCR 오류의 불일치, 과처리·복구 실패 등은 관찰 후보이며 아직 확인된 결과가 아니다. 관찰을 근거로 지침·프롬프트를 확정하고 테스트를 설계에 쓰지 않는다. CER/WER은 LLM 추출기 없이 C6의 결정적 계산을 사용한다.
+ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train 검증 분할에서 관찰·분류한다. 시각적 인상과 OCR 오류의 불일치, 과처리·복구 실패 등은 관찰 후보이며 아직 확인된 결과가 아니다. 관찰을 근거로 지침·프롬프트를 확정하고 테스트를 설계에 쓰지 않는다. CER/WER은 LLM 추출기 없이 C6의 결정적 계산을 사용한다.
 
 사진당 에이전트 턴 수, 프롬프트 토큰(캐시 포함), 실행 시간, OCR·VLM 호출 수, 제출 완료율을 보고한다. 사진 그룹당 결정과 줄 단위 OCR 비용을 구분하고, 최종 채점 OCR을 포함한 집계 범위·캐시 토큰 집계·시간 측정 범위는 미정, 구현 시 확정해 모든 조건에 공통 적용한다. 무처리의 에이전트 비용은 발생하지 않는다.
 
@@ -244,13 +257,29 @@ ACI 없는 OpenHands의 실패 유형은 본 실험 전에 train 검증 분할�
 
 ### 현재 실행·분석 도구와의 경계
 
-현재 `python -m ocragent experiment <run|report|failures|rq2>`는 자체 루프를 사용한다. `config/experiments/main.yaml`에는 B-MOD valid 전체 1,888장, 두 엔진과 기존 두 ablation, Oracle 부분집합 설정이 있다. 이는 기존 설정이며 v0.4 실행 계획의 확정값이 아니다. 이번 문서 개정에서 코드·config는 바꾸지 않는다.
+현재 `python -m ocragent experiment <run|report|failures|rq2>`는 자체 루프를 사용하며, 자체 루프 삭제에 따라 이 경로는 범용 에이전트 실행으로 바뀐다. `config/experiments/main.yaml`에는 B-MOD valid 전체 1,888장, 두 엔진(Tesseract는 실험 범위에서 제외)과 기존 두 ablation, Oracle 부분집합 설정이 있다. 이는 기존 설정이며 v0.4 실행 계획의 확정값이 아니다. 이번 문서 개정에서 코드·config는 바꾸지 않는다.
 
 `report`는 `metrics.json`을 모아 `report.md`·`results.csv`에 난이도별 CER·전체 WER·사진당 OCR 및 VLM 호출 수·시간을 쓴다. 현재 시간은 모델 로딩을 뺀 사진 처리 구간이며, 부분 실행은 `(subset)`으로 표시하고 OCR 설정이 다르면 경고한다. 새 턴·토큰·제출 완료율·paired 검정 집계는 추가 구현 대상이다.
 
 `rq2`는 고정된 신호 설정으로 상태 쌍 일치율, 무처리 대비 개선 판정 균형 정확도, 사진 안 점수–CER 순위 상관과 점수 기반 선택 CER을 평가한다. B-MOD에는 열화 유형 라벨이 없어 사진의 다수 난이도로 나눈다. `failures`는 무처리보다 CER이 늘어난 사진과 필터·점수 이력을 분석한다. 작은 예비 표본과 본 실험 결과는 구분한다.
 
 ## 7. 미정 사항
+
+### 결정됨
+
+| 항목 | 결정 | 날짜 |
+| --- | --- | --- |
+| OCR 엔진 | EasyOCR만 사용한다. Tesseract는 실험 범위에서 제외하며 기존 보정·적합 결과는 기록으로만 남긴다 | 2026-11-21 |
+| 합성 세트 | 만들지 않는다(API 비용). W5와 RQ1의 합성 세트 보고는 범위에서 제외한다 | 2026-11-21 |
+| ACI 없는 범용 에이전트의 필터 코드 | 제공하지 않는다 | 2026-11-21 |
+| 자체 루프 | `agent.py`, `run_agent.py`, 기존 agent YAML을 삭제한다. 상태·복구 로직을 새 ACI로 옮긴 뒤 삭제하고 CLI·dispatch·YAML·테스트 참조를 함께 정리한다 | 2026-11-21 |
+| 추가 범용 에이전트 | 없음. 범용 에이전트 비교 대상은 OpenHands와 smolagents 두 개이며 mini-swe-agent·상용 CLI는 넣지 않는다 | 2026-11-21 |
+| 발표 | 2026-12-01, 19장 이내 | 2026-11-21 |
+| 최종 보고 | 2026-12-03 23:59까지, CVPR 논문 형식 보고서 | 2026-11-21 |
+| 논문·발표 산출물 | 저장소 안에 두고 `.git/info/exclude`로 커밋에서 제외한다. 투고처 결정은 CVPR 형식 최종 보고로 대체한다 | 2026-11-21 |
+| 제안 에이전트 | agent-base 에이전트 + OCR-ACI. agent-base는 의존성으로 설치하며 코드를 복사하지 않는다. 이름은 미정 | 2026-11-22 |
+| 주 비교표 행 | agent-base 에이전트(ACI 없음)와 + OCR-ACI 두 행을 추가한다. OpenHands·smolagents ± OCR-ACI는 같은 ACI의 일반화 확인 행이다. ablation 대상은 agent-base 에이전트 + OCR-ACI이다 | 2026-11-22 |
+| AgenticIR | 공개 코드는 사용하지 않는다(라이선스 표기 없음). 논문 설명에 따라 재구현하고 논문·표에 '재구현(re-implementation)'으로 표기한다 | 2026-11-22 |
 
 ### 사용자 결정 필요
 
@@ -259,19 +288,12 @@ ACI 없는 OpenHands의 실패 유형은 본 실험 전에 train 검증 분할�
 | 항목 | 보류할 의존 작업 |
 | --- | --- |
 | LLM 목록 | 모델별 비전 검증·범용 에이전트 짝 비교와 여러 LLM 본 실험 |
-| OpenHands·smolagents 외 추가 범용 에이전트 여부(mini-swe-agent, 상용 CLI 등) | 해당 에이전트 연동·비교 실행 |
-| 주 비교표는 EasyOCR 확정, Tesseract 포함 범위 | Tesseract로 실행할 조건·ablation과 엔진별 비용 확정. EasyOCR 주 비교표 실행은 보류하지 않음 |
-| 합성 세트를 이번 범위에서 생성할지 | W5 구현·합성 세트 결과. 제외 시 RQ1 spec과 보고 범위 정합성 정리도 필요 |
-| ACI 없는 범용 에이전트에 기존 필터 모음 코드를 제공할지 | 공통 실행 환경의 해당 구성·짝 비교 설명 |
-| AgenticIR 원 논문 모델을 사용할 수 없을 때 대체할지 | 대체 모델이 필요한 AgenticIR 실행·결과 해석 |
-| 자체 루프 삭제 또는 보존 정책 | `agent.py`·`run_agent.py`·기존 agent YAML의 삭제·보존·진입점 이행 |
-| 논문 투고처 | 제출 형식·분량과 최종 원고 |
-| 제출 제안서 일정 외 발표 날짜·분량·템플릿 | 발표 최종 편집·내보내기 |
-| 논문·발표 산출물의 저장소 포함 여부 | 산출물 배치·최종 인계 |
-| 12/4 최종 보고가 논문 원고인지 별도 보고서인지 | 최종 보고 산출물의 형식과 W6 작업 범위 |
+| ablation 방식(C−feedback·C−rollback·C−discrete·C−history) | 네 ablation 실행. 6절 표의 행 내용은 그대로 두며, 방식은 사용자 결정 대기 |
+| rollback(유지·복구 가드레일) 표기 방식 | C−rollback 조건의 표기 |
+| 본 실험 비용 승인 | 본 실험 실행. LLM 목록 결정 때 함께 계산 |
 | 발표·최종 보고 일정에 맞춘 우선순위와 축소 범위 | 축소 대상 조건·모델·ablation의 실행 |
-| AgenticIR 코드의 사용 범위(저장소에 라이선스 표기 없음) | AgenticIR 연동·실행과 코드 배치 |
-| 본 실험 비용 추정의 승인 | 본 실험 실행 |
+| AgenticIR 원 논문 모델을 사용할 수 없을 때 대체할지 | 대체 모델이 필요한 AgenticIR 실행·결과 해석 |
+| 발표 템플릿 수령 | 발표 최종 편집·내보내기(템플릿은 사용자가 나중에 제공) |
 
 ### 구현·검증으로 확정 가능
 
@@ -282,7 +304,6 @@ ACI 없는 OpenHands의 실패 유형은 본 실험 전에 train 검증 분할�
 - AgenticIR의 원 논문 LLM·VLM 버전·도구 가중치·설정과 줄 이미지 입력 처리. 모델 대체는 사용자 결정 후 반영.
 - 패키지·디렉터리·도구 이름, API·반환 스키마·제출 경로·유효성 검사. W1 착수 전 9절에 확정 기록한다.
 - C−discrete 범위·검사 완화, 파일럿 규모·분류, paired 검정 방법, 턴·캐시 토큰·시간·OCR 비용 집계.
-- 합성 세트 포함 결정 후 PDF·해상도·열화 구성·줄 대응·원본 단위 분리와 규모.
 - 원칙 이름·개수와 구체 확정 일정은 미정, 파일럿 관찰 후 작성 시 확정한다.
 - 저장소 포함 여부 결정 후 논문·발표의 실제 저장 경로는 미정, 작성 시 확정한다.
 - 공통 과제문·OCR-ACI 지침 문안과 버전. train 파일럿에서 고치고 본 실험 전에 고정한다.
@@ -296,24 +317,24 @@ ACI 없는 OpenHands의 실패 유형은 본 실험 전에 train 검증 분할�
 | --- | --- | --- |
 | P1 행동 | 계획 시도: 이산 파라미터와 입력 검사 | C−discrete: 자유 파라미터 허용과 관련 검사 완화 |
 | P2 피드백 | 사진 보기·계획 시도: OCR 텍스트·신뢰도·판단 점수의 구조화 피드백 | C−feedback: OCR 텍스트·신뢰도만 숨김 |
-| P3 상태·가드레일 | 계획 시도·상태 조회·제출: 유지·복구, 잘못된 계획 거부, 최고 상태 확정 | C−rollback: 신호 확인 없이 첫 유효 계획을 채택하고 종료 |
+| P3 상태·가드레일 | 계획 시도에 내장된 가드레일(계획 검사·유지·복구·탐색 종료)과 제출: 최고 상태 확정 | C−rollback: 유지·복구 가드레일만 끄고 첫 유효 계획을 채택한 뒤 종료 |
 | P4 이력 관리 | 상태·이력 조회: 현재 최고 상태와 시도 요약 | C−history: 요약 대신 전체 관찰 유지 |
 
 이 표는 6절의 필수 네 ablation을 원칙 후보와 연결한다. C−feedback은 판단 점수까지 제거하는 실험이 아니며, C−rollback은 입력 검사 등 가드레일 전체를 제거하지 않는다. 각 결과는 실제 제거한 구성요소의 범위에서 해석하고 원칙 전체의 독립적인 인과 효과로 단정하지 않는다.
 
-본문은 2절의 관찰·원칙, 3절의 도구와 두 프레임워크 결합, 4절의 검증 결과를 잇는다. 런타임은 실행 경계만 짧게 설명하고 Docker 등 런타임 구성·버전과 재현 절차는 판단 신호·비교군 보정 세부와 함께 부록에 둔다. 발표 pptx의 전개 순서는 proposal의 계획을 따르며 결과 표·수치는 논문과 같은 확정 기록에서 가져온다.
+본문은 2절의 관찰·원칙, 3절의 OCR-ACI(도구와 가드레일), 4절의 검증 결과를 잇는다. 방법론은 SWE-agent처럼 ACI만 소개하고, 에이전트 프레임워크와의 결합은 3절에서 한두 문장으로 둔다. 런타임은 실행 경계만 짧게 설명하고 Docker 등 런타임 구성·버전과 재현 절차는 판단 신호·비교군 보정 세부와 함께 부록에 둔다. 발표 pptx의 전개 순서는 proposal의 계획을 따르며 결과 표·수치는 논문과 같은 확정 기록에서 가져온다.
 
 | 그림·표 후보 | 연결할 근거 |
 | --- | --- |
 | 주 비교표 | 비에이전트·AgenticIR·범용 에이전트 짝 행의 CER/WER과 제출 완료율·효율 기록 |
-| 원칙별 ablation 표 | 후보 원칙, 실제 제거 범위, OpenHands + OCR-ACI 대비 정확도·비용 차이 |
+| 원칙별 ablation 표 | 후보 원칙, 실제 제거 범위, agent-base 에이전트 + OCR-ACI 대비 정확도·비용 차이 |
 | 실패 사례 표 | 2절에는 train 파일럿 기록, 4절에는 테스트 실패 분석을 구분하여 제시 |
-| 아키텍처 그림 | 범용 에이전트(OpenHands·smolagents) → 공통 OCR-ACI 도구 → 전처리·공통 OCR·판단 신호 → 유지·복구·제출 경계 |
+| 아키텍처 그림 | 범용 에이전트(agent-base·OpenHands·smolagents) → 공통 OCR-ACI 도구 → 전처리·공통 OCR·판단 신호 → 유지·복구·제출 경계 |
 | 정성 예시 그림 | 같은 사진의 무처리·AgenticIR·범용 에이전트 ± OCR-ACI 결과 이미지와 OCR 텍스트. 선택 기준을 함께 밝힘 |
 
-관련 연구는 세 범주로 정리한다. 복원 에이전트(AgenticIR, RestoreAgent, Restore-R1 등)는 판단 기준이 화질이라는 점, 문서 복원과 OCR 전처리(DocRes, Bui 등, PreP-OCR, DocIntent 등)는 에이전트 탐색이나 OCR 기준 판단이 없거나 목표가 다르다는 점, 에이전트와 ACI(SWE-agent, CodeAct, OpenHands, smolagents, WebGPT 등)는 OCR 전처리를 다루지 않는다는 점에서 이번 연구와 비교한다. 목록은 2026-11-20 대화에서 확인한 후보이며, 새로움 주장 전에 문헌 조사로 보완한다.
+관련 연구는 세 범주로 정리한다. 복원 에이전트(AgenticIR, RestoreAgent, Restore-R1 등)는 판단 기준, 문서 복원과 OCR 전처리(DocRes, Bui 등, PreP-OCR, DocIntent 등)는 에이전트 탐색·OCR 기준 판단 여부와 목표, 에이전트와 ACI(SWE-agent, CodeAct, OpenHands, smolagents, WebGPT 등)는 다루는 과제를 비교축으로 둔다. 각 범주의 실제 특성은 문헌 조사로 확인한다. 목록은 2026-11-20 대화에서 찾은 후보이며 새로움 주장 전에 보완한다.
 
-산출물의 저장소 포함 여부는 사용자 결정 필요이며 저장 위치는 결정 후 작성 시 확정한다. `paper/`와 `slides/`는 위치 후보이며 확정 경로가 아니다.
+산출물은 저장소 안에 두되 `.git/info/exclude`로 커밋에서 제외한다(2026-11-21 사용자 결정). 실제 저장 경로는 작성 시 확정한다. `paper/`와 `slides/`는 위치 후보이며 확정 경로가 아니다.
 
 
 ## 9. 작업 간 인터페이스와 검증 인계
@@ -330,6 +351,6 @@ W0는 사용자 결정과 비전 전달 검증을 먼저 처리한다. W1·W2가
 
 확정 후 W1은 도구 구현, W2는 런타임·실행기, W3는 실험 집계에서 이 경계를 사용한다. 수정이 필요하면 의존 작업을 멈추고 W0에 사유·관측 출력·영향을 보고한 뒤 경계를 갱신한다. 출력 스키마 불일치를 임의 보정하거나 사용자 결정을 추측하지 않는다. 공유 docs 편집과 파일 소유권 이관은 W0 한 명이 맡는다.
 
-기존 자체 루프는 상태·복구 로직을 옮긴 뒤 사용자 정책에 맞춰 이행한다. 기존 경로 보존 시 범용 에이전트 + OCR-ACI와 구분해 기록하고, 삭제 시 CLI·실험 dispatch·YAML·테스트 참조를 함께 정리한다. 어느 경우에도 자체 루프 결과를 OpenHands·smolagents 결과로 합치지 않는다.
+기존 자체 루프(`agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다(2026-11-21 사용자 결정). 삭제 시 CLI·실험 dispatch·YAML·테스트 참조를 함께 정리하며, 자체 루프 결과는 agent-base·OpenHands·smolagents 결과와 합치지 않는다.
 
 현재 `experiment`의 완료 판정은 출력 `metrics.json`의 존재이며, 모델·조건·설정이 다른 실행의 재사용을 판별하지 않는다. W3 개편에서 공통 사진 목록과 식별자로 재개를 검증하고 실패 과제도 누락 채점·비용·제출 완료율에 남긴다. `metrics.py:1`의 B-MOD 평가 절차 준수 표현과 `evaluate.py:13`의 공식 제출 형식 표현은 정정 대상이다. 지표 계산은 contract C6, 파일 표현은 `filename transcription per line`으로 설명한다.

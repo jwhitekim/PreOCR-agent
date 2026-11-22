@@ -8,10 +8,10 @@ OpenHands 실행 체계는 SHALL ACI 없는 조건과 + OCR-ACI 조건에 같은
 - WHEN 같은 사진에 대해 두 조건을 실행한다
 - THEN 같은 모델·프레임워크 버전·temperature 0·최대 턴·웹 브라우징 및 MCP 끔·과제문을 적용하며 ACI 없는 컨테이너에는 OCR-ACI 코드·지침을 두지 않는다
 
-#### Scenario: 기존 필터 코드 제공 결정
-- GIVEN ACI 없는 범용 에이전트에 기존 필터 모음 코드를 제공할지는 사용자 결정 필요이다
+#### Scenario: 기존 필터 코드 미제공
+- GIVEN ACI 없는 범용 에이전트에 기존 필터 모음 코드를 제공하지 않는다는 사용자 결정(2026-11-21)이 있다
 - WHEN 공통 실행 환경을 구성한다
-- THEN 해당 구성을 결정 전에는 확정하지 않고 결정 후 제공 범위를 기록하며 OCR-ACI 코드·지침은 포함하지 않는다
+- THEN ACI 없는 조건에는 기존 필터 모음 코드와 OCR-ACI 코드·지침을 포함하지 않는다
 
 #### Scenario: 전문 이미지의 패키지 노출
 - GIVEN 공통 이미지와 + OCR-ACI 조건의 패키지 설치 또는 마운트 방식이 확정되어 있다
@@ -19,11 +19,11 @@ OpenHands 실행 체계는 SHALL ACI 없는 조건과 + OCR-ACI 조건에 같은
 - THEN + OCR-ACI 조건에서 확정 도구 패키지를 import하여 호출할 수 있고 ACI 없는 조건에서는 그 코드·지침에 접근할 수 없으며 의존성·설치 설정을 기록한다
 
 ### Requirement: AciFrameworkPortability
-OCR-ACI 도구 패키지·지침은 SHALL OpenHands와 smolagents에서 같은 도구 동작·판단 규칙으로 쓰이며 실행 체계는 프레임워크별 지침·이미지 전달 차이를 기록하고 ACI 없는 smolagents 조건에서 OCR-ACI 코드·지침을 격리한다.
+OCR-ACI 도구 패키지·지침은 SHALL agent-base·OpenHands·smolagents에서 같은 도구 동작·판단 규칙으로 쓰이며 실행 체계는 프레임워크별 지침·이미지 전달 차이를 기록하고 ACI 없는 smolagents 조건에서 OCR-ACI 코드·지침을 격리한다.
 
 #### Scenario: 같은 인터페이스의 프레임워크 간 사용
-- GIVEN 두 프레임워크의 버전·지침 전달·이미지 전달·실행 환경을 검증에서 고정했다
-- WHEN OpenHands와 smolagents의 + OCR-ACI 조건을 구성한다
+- GIVEN 세 프레임워크의 버전·지침 전달·이미지 전달·실행 환경을 검증에서 고정했다
+- WHEN agent-base·OpenHands·smolagents의 + OCR-ACI 조건을 구성한다
 - THEN 같은 도구 패키지·지침의 동작과 판단 규칙을 적용하고 프레임워크별 전달 방식 및 smolagents 버전·images 인자 타입·샌드박스·최대 스텝을 기록한다
 
 #### Scenario: smolagents 대조 조건 격리
@@ -66,7 +66,7 @@ OCR-ACI 실행 체계는 SHALL 모든 범용 에이전트 조건에 같은 공�
 - THEN 전처리와 OCR을 실행하지 않고 제약 위반의 오류 피드백을 반환한다
 
 ### Requirement: AciSignalRollback
-OCR-ACI는 SHALL 판단 신호가 개선된 상태만 유지하고 개선되지 않은 시도는 이전 보존 상태로 rollback하며 VLM의 주관적 개선 판단으로 이를 바꾸지 않는다.
+OCR-ACI는 SHALL 계획 시도 도구 안의 가드레일로 판단 신호가 개선된 상태만 유지하고 개선되지 않은 시도는 이전 보존 상태로 rollback하며 LLM의 호출이나 VLM의 주관적 개선 판단으로 이를 바꾸지 않는다.
 
 #### Scenario: 개선되지 않은 상태 복구
 - GIVEN 이전 상태와 새 시도의 OCR 결과·판단 점수가 있다
@@ -92,12 +92,17 @@ OCR-ACI는 SHALL 판단 신호가 개선된 상태만 유지하고 개선되지 
 - THEN OCR을 추가 호출하지 않고 무개선으로 기록한다
 
 ### Requirement: AciTermination
-OCR-ACI는 SHALL 예산 도달·개선 정체·허용 형식 오류 횟수 초과 또는 제출 시 탐색을 종료하고 최고 판단 점수 상태를 확정한다.
+OCR-ACI는 SHALL 계획 시도 도구 안의 가드레일로 예산 도달·개선 정체·허용 형식 오류 횟수 초과 또는 제출 시 탐색을 종료하고 최고 판단 점수 상태를 확정하며, 최대 턴·시간 한도에 따른 에이전트 실행 종료는 실행기에 맡긴다.
 
 #### Scenario: 예산 또는 정체로 종료
 - GIVEN 검증에서 고정한 계획 평가 예산·정체·형식 오류 규칙이 있다
 - WHEN 예산에 도달하거나 개선 정체 또는 허용 형식 오류 횟수 초과가 발생한다
 - THEN 추가 탐색을 종료하고 최고 판단 점수 상태를 확정하며 동점이면 먼저 도달한 상태를 유지한다
+
+#### Scenario: 탐색 종료 후 계획 시도
+- GIVEN 예산·정체·형식 오류 한도로 탐색이 종료되었다
+- WHEN 에이전트가 계획 시도를 다시 요청한다
+- THEN 전처리와 OCR 없이 탐색 종료와 제출 안내를 반환하고 확정된 최고 상태를 바꾸지 않는다
 
 #### Scenario: 에이전트의 제출
 - GIVEN 보존된 최고 판단 점수 상태가 있다
@@ -143,11 +148,11 @@ OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전
 
 
 ### Requirement: AciVisionDeliveryValidation
-에이전트 연동 검증은 SHALL OpenHands와 smolagents의 이미지가 실제 모델 입력으로 전달되는지와 게이트웨이 경유 선택 모델별 비전 지원을 W1·W2 의존 구현 착수 전에 확인한다.
+에이전트 연동 검증은 SHALL agent-base·OpenHands·smolagents의 이미지가 실제 모델 입력으로 전달되는지와 게이트웨이 경유 선택 모델별 비전 지원을 W1·W2 의존 구현 착수 전에 확인한다.
 
 #### Scenario: 프레임워크별 이미지 전달 근거 확보
 - GIVEN 사용자 선택 모델과 train 줄 몽타주 및 시험할 프레임워크 버전·설정이 있다
-- WHEN OpenHands의 IPython/도구 출력 PNG 또는 smolagents의 images 인자로 이미지를 전달한다
+- WHEN agent-base의 Observation.images(LLM generate의 images 인자), OpenHands의 IPython/도구 출력 PNG 또는 smolagents의 images 인자로 이미지를 전달한다
 - THEN 실제 요청의 이미지 항목과 모델 응답을 대조하고 모델 ID·게이트웨이·프레임워크·버전·설정·입력 ID·성공 또는 실패 근거와 smolagents images 인자 타입을 기록한다
 
 #### Scenario: 이미지 전달 실패
@@ -164,9 +169,17 @@ OCR-ACI 작업 체계는 SHALL 도구 API·이미지 전달·제출·실행 기�
 - THEN 실제 경로·호출명·필드·줄 ID 대응·오류·제출 및 종료 상태·비용 기록을 확정해 모두 같은 경계를 참조하게 한다
 
 ### Requirement: AciLegacyMigration
-에이전트 이행 작업은 SHALL 자체 루프의 삭제 또는 보존 정책을 사용자에게 확인하고 상태·복구 로직의 ACI 이관 후 기존 코드·진입점·설정·테스트 참조를 정책에 맞춰 정리한다.
+에이전트 이행 작업은 SHALL 자체 루프(ocragent/agent/agent.py, run_agent.py, 기존 agent YAML)를 삭제하고 상태·복구 로직을 ACI로 이관한 뒤 기존 코드·진입점·설정·테스트 참조를 함께 정리한다.
 
-#### Scenario: 자체 루프 정책과 이행
-- GIVEN 자체 루프 처리 정책은 사용자 결정 필요이고 새 ACI의 상태·복구 검증이 준비되어 있다
-- WHEN 정책을 결정한 뒤 기존 경로를 이행한다
-- THEN 삭제 시 CLI·dispatch·YAML·테스트 참조를 함께 정리하고 보존 시 기존 경로임을 구분하며 어느 경우에도 자체 루프 결과를 OpenHands·smolagents 결과로 합치지 않는다
+#### Scenario: 자체 루프 삭제와 이행
+- GIVEN 자체 루프 삭제는 사용자 결정(2026-11-21)이고 새 ACI의 상태·복구 검증이 준비되어 있다
+- WHEN 상태·복구 로직의 이관을 검증한 뒤 기존 경로를 이행한다
+- THEN CLI·dispatch·YAML·테스트 참조를 함께 정리하고 자체 루프 결과를 OpenHands·smolagents 결과로 합치지 않는다
+
+### Requirement: AgentBasePackageDependency
+제안 에이전트는 SHALL agent-base 프레임워크(지각·계획·행동·피드백·메모리 5모듈)를 패키지 의존성으로 설치해 사용하고 agent-base 코드를 이 저장소에 복사하지 않으며, agent-base 에이전트 조건과 + OCR-ACI 조건을 같은 LLM·최대 턴·과제문으로 구성하고 OCR-ACI 패키지만 다르게 둔다.
+
+#### Scenario: agent-base 패키지 설치와 격리
+- GIVEN agent-base 프레임워크가 로컬 저장소에 있고 ocr-agent의 의존성 설치 방식이 정해져 있다
+- WHEN 제안 에이전트와 agent-base 에이전트 조건의 실행 환경을 구성한다
+- THEN agent-base 모듈을 패키지로 import하여 사용하고 설치한 버전과 설치 방식을 기록하며 ACI 없는 조건에는 OCR-ACI 코드·지침을 두지 않는다
