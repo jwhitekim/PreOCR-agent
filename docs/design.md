@@ -8,16 +8,16 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `ocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
-| `ocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
-| `ocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`, 삭제 예정) |
-| `ocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
-| `ocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`, 삭제 예정), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
+| `preocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
+| `preocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
+| `preocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`, 삭제 예정) |
+| `preocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
+| `preocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`, 삭제 예정), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
 | `config/` | 에이전트 설정(`agent/default.yaml`, 삭제 예정), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
 | `tests/` | 단위 테스트 |
 | `trajectories/` | 실행 산출물. git에서 제외한다 |
 
-현재 진입점은 `python -m ocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `agent` 진입점은 2026-11-21 사용자 결정에 따라 자체 루프와 함께 제거 예정이다(삭제 시점은 9절). `pyproject.toml`의 패키지 탐색은 `ocragent*`만 포함하므로 새 루트 패키지를 택하면 설치·마운트 경로도 검증해야 한다. 새 의존성과 패키지 노출은 W2가 담당한다.
+현재 진입점은 `python -m preocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `agent` 진입점은 2026-11-21 사용자 결정에 따라 자체 루프와 함께 제거 예정이다(삭제 시점은 9절). `pyproject.toml`의 패키지 탐색은 `preocragent*`만 포함하므로 새 루트 패키지를 택하면 설치·마운트 경로도 검증해야 한다. 새 의존성과 패키지 노출은 W2가 담당한다.
 
 목표 구조는 이전 DDI 저장소의 IPython 도구 패키지·런타임·microagent·실행기 분리를 참고한다. 아래 이름은 제안이며 미정, 구현 시 확정한다. 현재 디렉터리가 이 구조로 바뀌었다는 뜻은 아니다.
 
@@ -98,7 +98,7 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 
 ## 3. judgment-signals: 정답 없는 선택 기준
 
-`ocragent/agent/signals.py`는 OCR 출력만 받는다. 정답·지표·데이터 모듈을 import하지 않으며, 테스트가 이를 확인한다.
+`preocragent/agent/signals.py`는 OCR 출력만 받는다. 정답·지표·데이터 모듈을 import하지 않으며, 테스트가 이를 확인한다.
 
 - 사전: 시스템 단어 목록 `/usr/share/dict/american-english`. 소문자로 바꾸고 `'s`를 떼어 쓴다. 파일 md5를 보정 결과에 기록한다.
 - 토큰화: 영문자 연속열을 소문자로 쓴다. 숫자와 문장부호는 무시하고, 한 글자 토큰은 `a`, `i`만 남긴다.
@@ -107,7 +107,7 @@ Tesseract 실행 파일은 생성자 `cmd` → `TESSERACT_CMD` → 프로젝트 
 - 결합 점수: `w·신뢰도 + (1−w)·사전 비율`. 커버리지를 켜면 `min(1, 토큰 수 / 무처리 토큰 수)`를 곱해, 글자를 지워 소수의 확실한 단어만 남긴 상태가 이기지 못하게 한다. 빈 출력은 0점이다.
 - 개선 판정: 새 점수 > 현재 점수 + `min_gain`.
 
-보정(`python -m ocragent calibrate`)은 B-MOD train 일부에서 한다. 합성 세트가 아직 없어서 이번에 정했으며, train은 valid와 페이지 템플릿 단위로 분리되어 있다. valid·test split을 주면 실행을 거부한다. 사진마다 고정된 후보 계획 13개(무처리 포함)로 OCR을 돌리고, 엔진별로 다음 순서로 고른다.
+보정(`python -m preocragent calibrate`)은 B-MOD train 일부에서 한다. 합성 세트가 아직 없어서 이번에 정했으며, train은 valid와 페이지 템플릿 단위로 분리되어 있다. valid·test split을 주면 실행을 거부한다. 사진마다 고정된 후보 계획 13개(무처리 포함)로 OCR을 돌리고, 엔진별로 다음 순서로 고른다.
 
 1. `w ∈ {0, .25, .5, .75, 1}` × 커버리지 on/off 중, 같은 사진 안 상태 쌍에서 점수 순서와 CER 순서가 일치하는 비율(CER 차 0.5%p 미만 쌍 제외)이 가장 높은 것. 동률이면 커버리지 on, w가 0.5에 가까운 쪽.
 2. `min_gain ∈ {0, .005, .01, .02}` 중, "무처리 대비 개선" 판정의 균형 정확도가 가장 높은 것.
@@ -127,9 +127,9 @@ Tesseract 행은 기록으로만 남기며 실험 범위에서 제외한다(2026
 
 ### 현재 구현과 목표 실행기
 
-현재 `ocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). `run_agent.py`는 모델 ID·응답 모델 ID·토큰 사용량과 사진별 OCR·VLM 호출 수를 저장한다. 이 경로를 새 OpenHands·smolagents 실행과 구분한다.
+현재 `preocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). `run_agent.py`는 모델 ID·응답 모델 ID·토큰 사용량과 사진별 OCR·VLM 호출 수를 저장한다. 이 경로를 새 OpenHands·smolagents 실행과 구분한다.
 
-2026-11-22 사용자 결정에 따라 제안 에이전트는 agent-base 에이전트 + OCR-ACI이다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, ocr-agent는 이를 의존성으로 설치해 쓰고 코드는 복사하지 않는다. 비교는 agent-base 에이전트 ± OCR-ACI와 OpenHands·smolagents 각각의 ± OCR-ACI로 하며, OpenHands·smolagents 짝 행은 같은 ACI의 일반화 확인 행이다(2026-11-22 사용자 결정). LLM 목록은 사용자 결정 필요이다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번 버전은 train 검증 파일럿으로 확정해 기록한다. 여러 모델은 OpenAI 호환 게이트웨이로 호출하되 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
+2026-11-22 사용자 결정에 따라 제안 에이전트는 agent-base 에이전트 + OCR-ACI이다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, PreOCR-agent는 이를 의존성으로 설치해 쓰고 코드는 복사하지 않는다. 비교는 agent-base 에이전트 ± OCR-ACI와 OpenHands·smolagents 각각의 ± OCR-ACI로 하며, OpenHands·smolagents 짝 행은 같은 ACI의 일반화 확인 행이다(2026-11-22 사용자 결정). LLM 목록은 사용자 결정 필요이다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번 버전은 train 검증 파일럿으로 확정해 기록한다. 여러 모델은 OpenAI 호환 게이트웨이로 호출하되 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
 
 | 행 정의 | 실행과 제공 환경 |
 | --- | --- |
@@ -184,7 +184,7 @@ OCR-ACI는 LLM이 호출하는 위 네 도구와, 도구 안에서 자동으로 
 
 baselines의 직접 의존은 evaluation과 filter-tools뿐이다. 에이전트나 판단 신호의 완성을 구현 전제로 요구하지 않는다. 공통 OCR 설정은 [contract.md C3](contract.md#c3-공정한-비교)를 따른다.
 
-비교군은 사진의 줄 이미지만 받아 전처리된 이미지를 돌려준다. 실행기(`python -m ocragent baseline run`)가 모든 방법의 출력에 같은 엔진 인스턴스로 OCR을 돌리고, 엔진 설정을 `metrics.json`의 `engine_settings`에 남긴다. `run`, `agent` 실행기도 같은 항목을 기록한다. 설정 선택(`baseline fit`)은 B-MOD train 일부에서만 하며 valid·test를 주면 거부한다.
+비교군은 사진의 줄 이미지만 받아 전처리된 이미지를 돌려준다. 실행기(`python -m preocragent baseline run`)가 모든 방법의 출력에 같은 엔진 인스턴스로 OCR을 돌리고, 엔진 설정을 `metrics.json`의 `engine_settings`에 남긴다. `run`, `agent` 실행기도 같은 항목을 기록한다. 설정 선택(`baseline fit`)은 B-MOD train 일부에서만 하며 valid·test를 주면 거부한다.
 
 | 비교군 | 적용 방식 |
 | --- | --- |
@@ -257,7 +257,7 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 
 ### 현재 실행·분석 도구와의 경계
 
-현재 `python -m ocragent experiment <run|report|failures|rq2>`는 자체 루프를 사용하며, 자체 루프 삭제에 따라 이 경로는 범용 에이전트 실행으로 바뀐다. `config/experiments/main.yaml`에는 B-MOD valid 전체 1,888장, 두 엔진(Tesseract는 실험 범위에서 제외)과 기존 두 ablation, Oracle 부분집합 설정이 있다. 이는 기존 설정이며 v0.4 실행 계획의 확정값이 아니다. 이번 문서 개정에서 코드·config는 바꾸지 않는다.
+현재 `python -m preocragent experiment <run|report|failures|rq2>`는 자체 루프를 사용하며, 자체 루프 삭제에 따라 이 경로는 범용 에이전트 실행으로 바뀐다. `config/experiments/main.yaml`에는 B-MOD valid 전체 1,888장, 두 엔진(Tesseract는 실험 범위에서 제외)과 기존 두 ablation, Oracle 부분집합 설정이 있다. 이는 기존 설정이며 v0.4 실행 계획의 확정값이 아니다. 이번 문서 개정에서 코드·config는 바꾸지 않는다.
 
 `report`는 `metrics.json`을 모아 `report.md`·`results.csv`에 난이도별 CER·전체 WER·사진당 OCR 및 VLM 호출 수·시간을 쓴다. 현재 시간은 모델 로딩을 뺀 사진 처리 구간이며, 부분 실행은 `(subset)`으로 표시하고 OCR 설정이 다르면 경고한다. 새 턴·토큰·제출 완료율·paired 검정 집계는 추가 구현 대상이다.
 
@@ -277,7 +277,7 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 | 발표 | 2026-12-01, 19장 이내 | 2026-11-21 |
 | 최종 보고 | 2026-12-03 23:59까지, CVPR 논문 형식 보고서 | 2026-11-21 |
 | 논문·발표 산출물 | 저장소 안에 두고 `.git/info/exclude`로 커밋에서 제외한다. 투고처 결정은 CVPR 형식 최종 보고로 대체한다 | 2026-11-21 |
-| 제안 에이전트 | agent-base 에이전트 + OCR-ACI. agent-base는 의존성으로 설치하며 코드를 복사하지 않는다. 이름은 미정 | 2026-11-22 |
+| 제안 에이전트 | agent-base 에이전트 + OCR-ACI. agent-base는 의존성으로 설치하며 코드를 복사하지 않는다. 이름은 PreOCR-agent이고 프로젝트·저장소 이름도 PreOCR-agent로 바꾼다(GitHub `jwhitekim/PreOCR-agent`, 파이썬 패키지 `preocragent`) | 2026-11-22 |
 | 주 비교표 행 | agent-base 에이전트(ACI 없음)와 + OCR-ACI 두 행을 추가한다. OpenHands·smolagents ± OCR-ACI는 같은 ACI의 일반화 확인 행이다. ablation 대상은 agent-base 에이전트 + OCR-ACI이다 | 2026-11-22 |
 | AgenticIR | 공개 코드는 사용하지 않는다(라이선스 표기 없음). 논문 설명에 따라 재구현하고 논문·표에 '재구현(re-implementation)'으로 표기한다 | 2026-11-22 |
 | LLM | 주 모델(주 비교표·ablation 전체)은 이 서버의 로컬 ollama 모델(`http://127.0.0.1:11434/v1`)이다. qwen3.8:27b와 qwen3.6:35b-a3b 중 하나를 train 파일럿의 도구 호출 성공률·시간으로 정하고 thinking 설정도 함께 고정한다. 여러 LLM 비교의 추가 모델은 게이트웨이의 claude-haiku-5.5와 gpt-5-nano이며 agent-base 에이전트 ± OCR-ACI 짝 행을 반복한다 | 2026-11-22 |

@@ -1,6 +1,6 @@
 ---
 name: ocr-workstream-protocol
-description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, OpenHands·smolagents·agent-base 런타임·실행기, 실험·평가 도구, AgenticIR 재구현 등 비교군)을 구현하는 개발 에이전트가 따르는 공통 작업 규칙. docs/tasks.md 항목을 골라 구현하고, 파일 소유권·계약·보고 형식·멈출 조건을 지킬 때 사용한다. 하네스 전체 실행 순서는 ocr-orchestrator, 검증 방법은 ocr-qa-check를 쓴다."
+description: "PreOCR-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, OpenHands·smolagents·agent-base 런타임·실행기, 실험·평가 도구, AgenticIR 재구현 등 비교군)을 구현하는 개발 에이전트가 따르는 공통 작업 규칙. docs/tasks.md 항목을 골라 구현하고, 파일 소유권·계약·보고 형식·멈출 조건을 지킬 때 사용한다. 하네스 전체 실행 순서는 ocr-orchestrator, 검증 방법은 ocr-qa-check를 쓴다."
 ---
 
 # 작업 묶음 공통 규칙
@@ -41,7 +41,7 @@ description: "ocr-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, Open
 | C5 | 신호 기반 유지·rollback은 + OCR-ACI 행에만 둔다. ACI 없는 범용 에이전트는 대조 조건이다. ACI 없는 행에는 기존 필터 모음 코드도 제공하지 않는다. |
 | C6 | 미제출·시간 초과·턴 초과는 해당 줄을 누락(삭제 오류)으로 채점하고 제출 완료율을 따로 남긴다. 평가 방법은 B-MOD 공식 절차가 아니라 C6 정의를 따른다. |
 
-테스트 데이터는 B-MOD valid에서 seed 0으로 고른 200장이다(`ocragent/environment/bmod.py`의 `select_photos`). 주 비교표는 EasyOCR, 1회 실행이다. Tesseract 조건과 합성 세트는 범위에서 제외한다. 비교 범용 에이전트는 OpenHands·smolagents 둘뿐이다. 지침·프롬프트·임계값 조정은 train에서만 한다.
+테스트 데이터는 B-MOD valid에서 seed 0으로 고른 200장이다(`preocragent/environment/bmod.py`의 `select_photos`). 주 비교표는 EasyOCR, 1회 실행이다. Tesseract 조건과 합성 세트는 범위에서 제외한다. 비교 범용 에이전트는 OpenHands·smolagents 둘뿐이다. 지침·프롬프트·임계값 조정은 train에서만 한다.
 
 ## 5. 멈추고 보고할 때
 

@@ -1,6 +1,6 @@
 ---
 name: ocr-qa-check
-description: "ocr-agent 저장소에서 W1~W4가 완료 보고한 모듈을 검증하는 방법. 테스트 실행, spec Scenario 충족 대조, design 9절 인터페이스 경계 대조(도구 API·제출·실행 기록), 정답 격리(C4)와 공통 OCR(C3) 점검, AgenticIR 공개 코드 미사용과 agent-base 패키지 설치 확인을 할 때 사용한다. 구현 자체는 ocr-workstream-protocol을 따른다."
+description: "PreOCR-agent 저장소에서 W1~W4가 완료 보고한 모듈을 검증하는 방법. 테스트 실행, spec Scenario 충족 대조, design 9절 인터페이스 경계 대조(도구 API·제출·실행 기록), 정답 격리(C4)와 공통 OCR(C3) 점검, AgenticIR 공개 코드 미사용과 agent-base 패키지 설치 확인을 할 때 사용한다. 구현 자체는 ocr-workstream-protocol을 따른다."
 ---
 
 # 모듈 검증 방법
@@ -27,7 +27,7 @@ description: "ocr-agent 저장소에서 W1~W4가 완료 보고한 모듈을 검�
    - C6 누락 채점: 미제출·한도 초과가 삭제 오류로 들어가고 제출 완료율이 기록되는지 테스트나 코드로 확인한다.
    - C5: 유지·rollback 로직이 + OCR-ACI 경로에만 있고 ACI 없는 환경의 코드·지침에 없는지 OpenHands·smolagents·agent-base 모두 확인한다. 기존 필터 모음 코드도 ACI 없는 행에 없는지 본다(결정 3).
    - AgenticIR 미사용: 저장소와 실행 환경에 AgenticIR 클론·복사·import가 없는지 grep으로 확인하고, 논문·표 표기가 "재구현"인지 본다(결정 11).
-   - agent-base 설치: ocr-agent의 의존성 선언으로 설치되고 agent-base 코드가 ocr-agent 트리에 복사되지 않았는지 확인한다. `git -C /home/prml/workspace/agent-base status`로 agent-base 저장소를 수정하지 않았는지 본다(결정 9).
+   - agent-base 설치: PreOCR-agent의 의존성 선언으로 설치되고 agent-base 코드가 PreOCR-agent 트리에 복사되지 않았는지 확인한다. `git -C /home/prml/workspace/agent-base status`로 agent-base 저장소를 수정하지 않았는지 본다(결정 9).
 5. **소유권 점검**: `git status`와 `git diff --stat`으로 해당 묶음이 자기 경계 밖 파일을 고치지 않았는지 본다.
 
 ## 판정과 보고

@@ -1,6 +1,6 @@
 ---
 name: runtime-dev
-description: "ocr-agent W2 담당. 비교 대상 OpenHands·smolagents와 제안 에이전트 기반 agent-base 각각의 ACI 없는/+ OCR-ACI 실행 환경, 지침 전달, 사진별 과제 실행기, 정답 격리, 제출 수집과 공통 OCR 채점 연결, 시간·턴 초과 처리를 구현한다."
+description: "PreOCR-agent W2 담당. 비교 대상 OpenHands·smolagents와 제안 에이전트 기반 agent-base 각각의 ACI 없는/+ OCR-ACI 실행 환경, 지침 전달, 사진별 과제 실행기, 정답 격리, 제출 수집과 공통 OCR 채점 연결, 시간·턴 초과 처리를 구현한다."
 model: opus  # 컨테이너 격리·OpenHands 연동·실패 처리 설계는 깊은 추론 필요
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -19,7 +19,7 @@ OpenHands·smolagents·agent-base 각각에서 ACI 없는 행과 + OCR-ACI 행�
 - 실행 환경(컨테이너 등)에는 해당 사진의 줄 이미지만 둔다(C4). 격리는 프롬프트 금지가 아니라 파일 접근 차단으로 구현하고, 테스트로 실행 환경 안 파일 목록을 확인한다.
 - ACI 없는 행에는 기존 필터 모음 코드를 제공하지 않는다(결정 3).
 - 미제출·한도 초과는 누락으로 기록하고 성공으로 처리하지 않는다(C6).
-- agent-base는 `/home/prml/workspace/agent-base`를 ocr-agent의 패키지 의존성으로 설치해 import한다. 코드를 복사하지 않고, agent-base 저장소 자체는 수정하지 않는다.
+- agent-base는 `/home/prml/workspace/agent-base`를 PreOCR-agent의 패키지 의존성으로 설치해 import한다. 코드를 복사하지 않고, agent-base 저장소 자체는 수정하지 않는다.
 - OpenHands·smolagents·agent-base 실제 실행은 train 1장 규모로만 하고, 그 이상은 리더 승인 후 한다.
 
 ## 입력·출력

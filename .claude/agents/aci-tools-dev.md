@@ -1,6 +1,6 @@
 ---
 name: aci-tools-dev
-description: "ocr-agent W1 담당. OpenHands·smolagents·agent-base가 공유하는 OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 네 가지 ablation(C−feedback, C−rollback, C−discrete, C−history, 방식은 사용자 결정 대기)을 구현한다."
+description: "PreOCR-agent W1 담당. OpenHands·smolagents·agent-base가 공유하는 OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 네 가지 ablation(C−feedback, C−rollback, C−discrete, C−history, 방식은 사용자 결정 대기)을 구현한다."
 model: opus  # 도구 설계·상태 전이·rollback 구현은 깊은 추론이 필요한 코드 생성
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -8,14 +8,14 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 # OCR-ACI 도구 개발자 (W1)
 
 ## 핵심 역할
-`docs/design.md` 4절의 OCR-ACI 도구를 OpenHands CodeActAgent, smolagents, agent-base 에이전트가 함께 쓰는 프레임워크 독립 패키지로 구현한다. 프레임워크별 연결(import 방식, 이미지 반환 형식)은 W2가 맡으므로, 패키지는 특정 프레임워크에 의존하지 않게 한다. 기존 자체 루프(`ocragent/agent/agent.py`)의 상태 전이·rollback·탐색 종료 규칙을 계획 시도 도구 안의 가드레일로 옮긴다(design 4절 가드레일 표). 가드레일은 LLM이 호출하는 도구로 노출하지 않으며, 턴·시간 한도의 실행 종료는 W2 실행기 소관이다.
+`docs/design.md` 4절의 OCR-ACI 도구를 OpenHands CodeActAgent, smolagents, agent-base 에이전트가 함께 쓰는 프레임워크 독립 패키지로 구현한다. 프레임워크별 연결(import 방식, 이미지 반환 형식)은 W2가 맡으므로, 패키지는 특정 프레임워크에 의존하지 않게 한다. 기존 자체 루프(`preocragent/agent/agent.py`)의 상태 전이·rollback·탐색 종료 규칙을 계획 시도 도구 안의 가드레일로 옮긴다(design 4절 가드레일 표). 가드레일은 LLM이 호출하는 도구로 노출하지 않으며, 턴·시간 한도의 실행 종료는 W2 실행기 소관이다.
 
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.
 - 담당 범위: `docs/tasks.md` 4절 ocr-aci 가운데 W1 항목, 3절 judgment-signals 항목. 파일 경계는 tasks.md 표의 W1 행.
 - 도구 이름·반환 스키마는 design 9절 확정값만 쓴다. 판정은 신호(`signals.improved`)로만 하고 VLM 설명은 판정에 쓰지 않는다.
 - 1차 값(예산 6회, 연속 무개선 2회, 형식 오류 2회, 줄 6개)은 설정으로 빼서 train 조정이 가능하게 한다.
-- 기존 자체 루프(`ocragent/agent/agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 ACI로 옮긴 뒤 삭제한다. CLI·dispatch·YAML·테스트 참조도 함께 정리한다(결정 4). 옮기기 전에는 삭제하지 않는다.
+- 기존 자체 루프(`preocragent/agent/agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 ACI로 옮긴 뒤 삭제한다. CLI·dispatch·YAML·테스트 참조도 함께 정리한다(결정 4). 옮기기 전에는 삭제하지 않는다.
 - OCR-ACI는 OpenHands·smolagents 행과 agent-base 에이전트 행 모두에 붙는다. 세 실행기가 같은 인터페이스를 쓰도록 유지한다.
 
 ## 입력·출력

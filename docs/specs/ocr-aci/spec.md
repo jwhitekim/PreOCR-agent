@@ -169,7 +169,7 @@ OCR-ACI 작업 체계는 SHALL 도구 API·이미지 전달·제출·실행 기�
 - THEN 실제 경로·호출명·필드·줄 ID 대응·오류·제출 및 종료 상태·비용 기록을 확정해 모두 같은 경계를 참조하게 한다
 
 ### Requirement: AciLegacyMigration
-에이전트 이행 작업은 SHALL 자체 루프(ocragent/agent/agent.py, run_agent.py, 기존 agent YAML)를 삭제하고 상태·복구 로직을 ACI로 이관한 뒤 기존 코드·진입점·설정·테스트 참조를 함께 정리한다.
+에이전트 이행 작업은 SHALL 자체 루프(preocragent/agent/agent.py, run_agent.py, 기존 agent YAML)를 삭제하고 상태·복구 로직을 ACI로 이관한 뒤 기존 코드·진입점·설정·테스트 참조를 함께 정리한다.
 
 #### Scenario: 자체 루프 삭제와 이행
 - GIVEN 자체 루프 삭제는 사용자 결정(2026-11-21)이고 새 ACI의 상태·복구 검증이 준비되어 있다
@@ -180,6 +180,6 @@ OCR-ACI 작업 체계는 SHALL 도구 API·이미지 전달·제출·실행 기�
 제안 에이전트는 SHALL agent-base 프레임워크(지각·계획·행동·피드백·메모리 5모듈)를 패키지 의존성으로 설치해 사용하고 agent-base 코드를 이 저장소에 복사하지 않으며, agent-base 에이전트 조건과 + OCR-ACI 조건을 같은 LLM·최대 턴·과제문으로 구성하고 OCR-ACI 패키지만 다르게 둔다.
 
 #### Scenario: agent-base 패키지 설치와 격리
-- GIVEN agent-base 프레임워크가 로컬 저장소에 있고 ocr-agent의 의존성 설치 방식이 정해져 있다
+- GIVEN agent-base 프레임워크가 로컬 저장소에 있고 PreOCR-agent의 의존성 설치 방식이 정해져 있다
 - WHEN 제안 에이전트와 agent-base 에이전트 조건의 실행 환경을 구성한다
 - THEN agent-base 모듈을 패키지로 import하여 사용하고 설치한 버전과 설치 방식을 기록하며 ACI 없는 조건에는 OCR-ACI 코드·지침을 두지 않는다

@@ -1,6 +1,6 @@
 ---
 name: ocr-vision-check
-description: "ocr-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG), smolagents(images 인자), agent-base(Observation.images → LLM generate(images=...))가 train 줄 몽타주 이미지를 실제 모델 요청에 넣는지, 게이트웨이 경유 선택 모델이 그 이미지를 읽는지 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
+description: "PreOCR-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG), smolagents(images 인자), agent-base(Observation.images → LLM generate(images=...))가 train 줄 몽타주 이미지를 실제 모델 요청에 넣는지, 게이트웨이 경유 선택 모델이 그 이미지를 읽는지 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
 ---
 
 # 이미지 전달 검증 (W0)

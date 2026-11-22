@@ -1,4 +1,4 @@
-# SDD 문서 진입점 v0.5
+# SDD 문서 진입점 v0.6
 
 이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이다. OpenHands와 smolagents에 공통 OCR-ACI를 더해 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다.
 
@@ -29,7 +29,7 @@
 
 평가 도구(합성 열화 세트 제외), 필터·판단 신호, 기존 자체 루프 에이전트, 비교군과 실험 실행·분석 도구가 구현되어 있다. 자체 루프의 게이트웨이 경유 Gemini train 예비 실행 기록이 있으나, agent-base·OpenHands·smolagents에 붙일 OCR-ACI와 AgenticIR 재구현은 미구현이며 ACI 없는 agent-base 에이전트 파일럿·여러 LLM·에이전트 짝 비교·새 ablation과 본 실험은 수행 전이다. DocRes의 본 실험 추론도 수행 전이다. 합성 열화 세트는 만들지 않는다. 완료 여부는 [tasks.md](tasks.md), 예비 결과의 범위는 [proposal.md](proposal.md#현재-확인된-결과와-한계)에서 구분한다.
 
-코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../ocragent/environment/bmod.py), [engines.py](../ocragent/environment/engines.py), [filters.py](../ocragent/tools/filters.py), [agent/](../ocragent/agent/), [evaluate.py](../ocragent/run/evaluate.py), [metrics.py](../ocragent/run/metrics.py)와 [tests/](../tests/)이다.
+코드 구조는 [design.md 0절](design.md#0-코드-구조)에 있다. 현재 코드 근거는 [bmod.py](../preocragent/environment/bmod.py), [engines.py](../preocragent/environment/engines.py), [filters.py](../preocragent/tools/filters.py), [agent/](../preocragent/agent/), [evaluate.py](../preocragent/run/evaluate.py), [metrics.py](../preocragent/run/metrics.py)와 [tests/](../tests/)이다.
 
 연구 내용의 원문은 제안서 docx(2026-10-13 제출본에 B-MOD 반영)이며, 저장소에는 포함하지 않는다.
 

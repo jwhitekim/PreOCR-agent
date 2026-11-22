@@ -1,6 +1,6 @@
 문서 배치는 docs/docs-rules.md를 따른다
 
-## 하네스: ocr-agent 구현
+## 하네스: PreOCR-agent 구현
 
 **목표:** docs/tasks.md의 W1~W4 구현을 여러 에이전트로 병렬 진행하고 항목마다 QA 검증한다.
 

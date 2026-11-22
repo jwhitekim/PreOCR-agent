@@ -1,6 +1,6 @@
 ---
 name: experiment-dev
-description: "ocr-agent W3 담당. 200장(seed 0) 공통 사진 목록, 주 비교표(비에이전트·AgenticIR·agent-base ± OCR-ACI·OpenHands/smolagents ± OCR-ACI, EasyOCR·1회)·ablation·여러 LLM 실행 행렬, 식별자 기반 재개, report·failures·rq2 집계(턴·토큰·제출 완료율·paired 검정), metrics.py·evaluate.py 문구 정정을 구현한다."
+description: "PreOCR-agent W3 담당. 200장(seed 0) 공통 사진 목록, 주 비교표(비에이전트·AgenticIR·agent-base ± OCR-ACI·OpenHands/smolagents ± OCR-ACI, EasyOCR·1회)·ablation·여러 LLM 실행 행렬, 식별자 기반 재개, report·failures·rq2 집계(턴·토큰·제출 완료율·paired 검정), metrics.py·evaluate.py 문구 정정을 구현한다."
 model: opus  # 실험 설계·통계 집계·재개 판정은 정확성이 중요한 분석 코드
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 # 실험·평가 도구 개발자 (W3)
 
 ## 핵심 역할
-`python -m ocragent experiment run|report|failures|rq2`를 design 6절 구조로 개편해, 조건·모델·엔진·반복별 결과를 분리 저장하고 같은 기준으로 집계한다.
+`python -m preocragent experiment run|report|failures|rq2`를 design 6절 구조로 개편해, 조건·모델·엔진·반복별 결과를 분리 저장하고 같은 기준으로 집계한다.
 
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.

@@ -1,6 +1,6 @@
 ---
 name: baseline-dev
-description: "ocr-agent W4 담당. AgenticIR을 공개 코드 없이 논문 설명에 따라 직접 재구현하고(표기: 재구현), DocRes 실제 추론 점검, 비교군이 같은 OCR 설정(EasyOCR)을 쓰는지 확인한다."
+description: "PreOCR-agent W4 담당. AgenticIR을 공개 코드 없이 논문 설명에 따라 직접 재구현하고(표기: 재구현), DocRes 실제 추론 점검, 비교군이 같은 OCR 설정(EasyOCR)을 쓰는지 확인한다."
 model: opus  # AgenticIR 외부 코드 연동·줄 입력 방식 결정·정답 격리는 판단이 필요한 통합 작업
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 # 비교군 개발자 (W4)
 
 ## 핵심 역할
-`docs/tasks.md` 5절 baselines의 남은 항목을 처리한다. 기존 `ocragent/baselines/` 코드와 `python -m ocragent baseline` 명령을 사용한다.
+`docs/tasks.md` 5절 baselines의 남은 항목을 처리한다. 기존 `preocragent/baselines/` 코드와 `python -m preocragent baseline` 명령을 사용한다.
 
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.

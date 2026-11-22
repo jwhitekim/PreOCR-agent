@@ -15,10 +15,10 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 | 묶음 | 담당 파일·디렉터리 경계 | 선행 조건 | 산출물·완료 판정 |
 | --- | --- | --- | --- |
 | W0 선행 검증·결정·통합 | docs 전체의 단일 작성자, 선행 검증 기록. 구현 파일은 이관 없이 수정하지 않음 | 상위 계약·현황 읽기, 사용자 선택 수집 | design 7절 결정 기록·9절 확정 API, 실제 비전 전달 근거, 파일 소유권과 검증 명령 인계 |
-| W1 OCR-ACI 도구 | 목표 `ocraci/`, 기존 `ocragent/tools/filters.py`·`ocragent/agent/signals.py`·`ocragent/agent/agent.py`·`ocragent/run/calibrate.py`·`config/agent/`·`config/judgment/`, `tests/test_agent.py`·`tests/test_filters.py`·`tests/test_signals.py`와 배정된 새 도구 테스트 | W0 비전 전달 통과·API 확정. 기존 경로 정리는 상태·복구 이관 검증 후 | 두 프레임워크 공용 도구 패키지, 상태·복구·종료·사진별 동일 계획과 네 ablation 구현, 도구 단위 검증과 인계 기록 |
-| W2 런타임·실행기 | 목표 `runtime/`·`microagent/`·`agent_runner/`(smolagents 실행기 경로는 미정, 구현 시 확정), `ocragent/agent/models.py`·`ocragent/run/run_agent.py`·`pyproject.toml`, 배정된 새 런타임 테스트 | W0 비전 전달·제출 API·ACI 없는 조건에 기존 필터 코드 미제공(확정). W1과는 확정 API로 병렬 개발 | OpenHands·smolagents ± OCR-ACI 실행기·이미지/지침 전달·정답 격리·제출 수집, 한도 초과·공통 OCR 통합 점검 |
-| W3 실험·평가 도구 | `ocragent/run/experiment.py`·`ocragent/run/metrics.py`·`ocragent/run/evaluate.py`·`ocragent/environment/`, `config/experiments/`, `tests/test_experiment.py`·`tests/test_metrics.py` | 설정·기록 API 후 구조·시험 작성. 본 실행은 W1·W2 통합·사용자 선택·검증 고정 후 | 공통 200장 ID·실행 행렬, 식별자별 기록, report·failures·rq2·paired 검정과 통합 결과 |
-| W4 비교군 보완 | `ocragent/baselines/`(AgenticIR 재구현 파일 경로는 미정, 구현 시 확정), `ocragent/run/run_baseline.py`, `config/baselines/`, `tests/test_baselines.py` | 선택 엔진과 train 검증 입력. W1 공통 도구는 읽기만 | Tesseract Bui의 조건부 학습·설정, DocRes 실제 추론, AgenticIR 연동·train 점검, 같은 OCR 설정 확인 |
+| W1 OCR-ACI 도구 | 목표 `ocraci/`, 기존 `preocragent/tools/filters.py`·`preocragent/agent/signals.py`·`preocragent/agent/agent.py`·`preocragent/run/calibrate.py`·`config/agent/`·`config/judgment/`, `tests/test_agent.py`·`tests/test_filters.py`·`tests/test_signals.py`와 배정된 새 도구 테스트 | W0 비전 전달 통과·API 확정. 기존 경로 정리는 상태·복구 이관 검증 후 | 두 프레임워크 공용 도구 패키지, 상태·복구·종료·사진별 동일 계획과 네 ablation 구현, 도구 단위 검증과 인계 기록 |
+| W2 런타임·실행기 | 목표 `runtime/`·`microagent/`·`agent_runner/`(smolagents 실행기 경로는 미정, 구현 시 확정), `preocragent/agent/models.py`·`preocragent/run/run_agent.py`·`pyproject.toml`, 배정된 새 런타임 테스트 | W0 비전 전달·제출 API·ACI 없는 조건에 기존 필터 코드 미제공(확정). W1과는 확정 API로 병렬 개발 | OpenHands·smolagents ± OCR-ACI 실행기·이미지/지침 전달·정답 격리·제출 수집, 한도 초과·공통 OCR 통합 점검 |
+| W3 실험·평가 도구 | `preocragent/run/experiment.py`·`preocragent/run/metrics.py`·`preocragent/run/evaluate.py`·`preocragent/environment/`, `config/experiments/`, `tests/test_experiment.py`·`tests/test_metrics.py` | 설정·기록 API 후 구조·시험 작성. 본 실행은 W1·W2 통합·사용자 선택·검증 고정 후 | 공통 200장 ID·실행 행렬, 식별자별 기록, report·failures·rq2·paired 검정과 통합 결과 |
+| W4 비교군 보완 | `preocragent/baselines/`(AgenticIR 재구현 파일 경로는 미정, 구현 시 확정), `preocragent/run/run_baseline.py`, `config/baselines/`, `tests/test_baselines.py` | 선택 엔진과 train 검증 입력. W1 공통 도구는 읽기만 | Tesseract Bui의 조건부 학습·설정, DocRes 실제 추론, AgenticIR 연동·train 점검, 같은 OCR 설정 확인 |
 | ~~W5 합성 세트~~ (제외: 2026-11-21 사용자 결정) | 새 합성 생성·로딩 모듈·설정·테스트만 배정. 기존 bmod·엔진·지표 수정은 W3와 소유권 이관 후 | 합성 포함 결정·원본 분리·평가 API | 원본별 분할·열화·줄 대응·동일 지표 검증. 실제 산출물·명령은 배정 시 확정 |
 | W6 논문·발표 | 사용자 결정 후 배정한 원고·그림·pptx 경로. docs 수정은 W0에 인계 | 파일럿·원칙 후 초안, 본 실험 후 결과·한계, 투고·발표 조건 후 최종본 | deliverables 요구사항과 수치 대조, 확정 경로의 논문·발표 인계 |
 
@@ -33,7 +33,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 | W4 비교군 | `.venv/bin/python -m pytest tests/test_baselines.py -q` |
 | 전체 회귀 | `.venv/bin/python -m pytest tests/ -q` |
 
-기존 테스트만으로 OpenHands·smolagents·실제 비전·DocRes 및 AgenticIR 추론을 검증했다고 하지 않는다. W2는 실제 이미지 전달·정답 접근 차단·제출·미제출/한도 초과를 점검하고 W3는 실패 포함 지표·재개·paired 집계를 확인한다. DocRes의 최소 경로 점검 예시는 `.venv/bin/python -m ocragent baseline run --method docres --split train --engine easyocr --max-photos 1 --seed 0 --out trajectories/W4/docres_smoke_easyocr`이다. 선택한 엔진별로 수행하며 1장 점검을 본 실험이나 보정 규모로 사용하지 않는다.
+기존 테스트만으로 OpenHands·smolagents·실제 비전·DocRes 및 AgenticIR 추론을 검증했다고 하지 않는다. W2는 실제 이미지 전달·정답 접근 차단·제출·미제출/한도 초과를 점검하고 W3는 실패 포함 지표·재개·paired 집계를 확인한다. DocRes의 최소 경로 점검 예시는 `.venv/bin/python -m preocragent baseline run --method docres --split train --engine easyocr --max-photos 1 --seed 0 --out trajectories/W4/docres_smoke_easyocr`이다. 선택한 엔진별로 수행하며 1장 점검을 본 실험이나 보정 규모로 사용하지 않는다.
 
 실행 기록은 후보 `trajectories/<W번호>/` 아래에 명령·설정·입력 ID·성공/실패·산출물 경로를 남기고 W0에 인계한다. W3 결과 경로는 조건·모델·엔진·반복별로 분리한다. 실제 경로·명령은 API 인계 때 확정하고 W5·W6의 경로는 해당 결정 후 기록한다. 완료는 해당 단위 검증·실제 실행 검증·산출물 존재와 요구사항 충족을 함께 확인한다. 형식 검사는 `bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/`로 수행한다.
 
