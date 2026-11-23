@@ -6,15 +6,20 @@ RQ1 실험은 SHALL 제안 시스템과 무처리·고정 파이프라인·Bui �
 #### Scenario: 정확도 비교 보고
 - GIVEN 동일한 평가 규약으로 산출한 각 방법의 결과가 있다
 - WHEN RQ1을 분석한다
-- THEN 비에이전트 참고 비교로 합성 세트와 B-MOD 및 엔진별 결과를 구분하고 B-MOD는 easy/medium/hard와 전체를 함께 보고한다
+- THEN 비에이전트 참고 비교를 B-MOD·EasyOCR 결과로 보고하고 B-MOD는 easy/medium/hard와 전체를 함께 보고한다
 
 ### Requirement: ExperimentRqTwo
-RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 관계를 평가하고 열화 유형·OCR 엔진별로 판단 신호의 유효성과 한계를 분석한다.
+RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 관계를 평가하고 판단 신호의 유효성과 한계를 분석하되, 이번 연구는 EasyOCR 단일 엔진과 B-MOD 난이도별 분석으로 한정하며 열화 유형별·OCR 엔진 간 분석은 미충족으로 명시한다(2026-11-22 사용자 결정).
 
 #### Scenario: 신호가 오류를 대변하지 못한 경우
 - GIVEN 검증에서 고정한 판단 신호와 테스트 평가 오류율이 있다
 - WHEN RQ2를 분석한다
-- THEN 신호와 실제 CER의 일치도 및 불일치 사례를 열화·엔진별로 보고하고 테스트 결과로 신호를 다시 튜닝하지 않는다
+- THEN 신호와 실제 CER의 일치도 및 불일치 사례를 B-MOD 난이도별로 보고하고 테스트 결과로 신호를 다시 튜닝하지 않는다
+
+#### Scenario: RQ2 범위 한계 명시
+- GIVEN 이번 RQ2의 OCR 엔진은 EasyOCR 단일 엔진이고 분석 단위는 B-MOD 난이도별이라는 사용자 결정(2026-11-22)이 있다
+- WHEN RQ2 결과를 보고한다
+- THEN 열화 유형별·OCR 엔진 간 분석을 미충족으로 표시하고 논문 한계에 명시한다
 
 ### Requirement: ExperimentAciComparison
 주 비교 실험은 SHALL B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트(무처리·고정 파이프라인·Bui 등·DocRes)·AgenticIR(재구현)·agent-base 에이전트(ACI 없음과 + OCR-ACI)·범용 에이전트(OpenHands·smolagents 각각 ± OCR-ACI)의 CER/WER을 한 표에 보고하고 제출 완료율·효율 및 사진 단위 paired 비교를 함께 제시한다.
@@ -33,17 +38,17 @@ RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 �
 Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-ACI에서 C−feedback·C−rollback·C−discrete·C−history의 네 ACI 구성요소 제거 조건을 전체 구성과 비교한다.
 
 #### Scenario: 필수 구성요소 제거 실험
-- GIVEN agent-base 에이전트 + OCR-ACI 전체 구성과 네 ablation 조건이 같은 LLM·평가 대상·OCR 설정을 사용한다(네 제거 조건의 구현 방식은 사용자 결정 대기)
+- GIVEN agent-base 에이전트 + OCR-ACI 전체 구성과 네 ablation 조건이 같은 LLM·평가 대상·OCR 설정을 사용한다(네 제거 조건의 구현 방식은 사용자 결정 대기이며, ablation 구현·실행은 모든 실험 후 방식 토론 뒤의 별도 단계다)
 - WHEN 각 제거 조건을 실행한다
 - THEN OCR 텍스트·신뢰도 숨김, 신호 확인 없는 첫 유효 계획 채택, 이산 수준 대신 자유 파라미터 및 관련 검사 완화, 이력 요약 대신 전체 관찰 유지에 따른 정확도·비용 차이를 각각 보고한다
 
 ### Requirement: ExperimentMultipleLlms
-모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고 모델 ID·실행 설정을 기록하며, OpenHands·smolagents 짝 행의 반복 여부는 LLM 목록·비용 결정 때 함께 정한다.
+모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고 모델 ID·실행 설정을 기록하며, OpenHands·smolagents ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행한다(2026-11-22 사용자 결정).
 
 #### Scenario: 필수 여러 LLM 비교
 - GIVEN 모델 목록은 design 7절의 결정(로컬 주 모델, 게이트웨이 추가 모델 claude-haiku-5.5·gpt-5-nano)을 따르며 모델별·프레임워크별 비전 전달을 검증한다
 - WHEN 검증에서 설정을 고정한 뒤 모델별 실험을 수행한다
-- THEN 각 모델에서 agent-base 에이전트 짝 행(과 결정된 경우 범용 에이전트 짝 행)을 같은 모델·공통 설정으로 비교하고 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
+- THEN 각 모델에서 agent-base 에이전트 ± OCR-ACI 짝 행을 같은 모델·공통 설정으로 비교하고 범용 에이전트 짝 행은 로컬 주 모델에서만 수행하며, 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
 
 ### Requirement: ExperimentAgentComparison
 범용 에이전트 비교 실험은 SHALL OpenHands와 smolagents 각각에서 ACI 유무만 다른 두 조건을 같은 LLM·평가 대상·OCR 설정으로 비교하며, 범용 에이전트 비교 대상은 이 두 개로 한정한다.
@@ -78,17 +83,22 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 실험 계획은 SHALL train 파일럿의 실측 토큰·시간·호출 수로 본 실험 행렬의 비용을 추정하고 사용자 승인 후 본 실행을 시작한다.
 
 #### Scenario: 본 실행 전 비용 승인
-- GIVEN 범용 에이전트 짝 조건과 ablation의 train 파일럿 실행 기록 및 확정한 실행 행렬이 있다
+- GIVEN 기본 구성(범용 에이전트 짝 조건 포함, ablation 제외)의 train 파일럿 실행 기록과 확정한 실행 행렬이 있다
 - WHEN 본 실험을 시작하기 전에 비용을 추정한다
-- THEN 조건·모델별 사진당 토큰·시간과 200장 기준 총량 및 단가 기준일을 기록하고, 로컬 모델은 GPU 점유 시간을, API 모델은 비용을 따로 보고하며 사용자 승인 전에는 본 실행을 시작하지 않는다
+- THEN 조건·모델별 사진당 토큰·시간과 200장 기준 총량 및 단가 기준일을 기록하고, 로컬 모델은 GPU 점유 시간을, API 모델은 비용을 따로 보고하며 사용자 승인 전에는 본 실행을 시작하지 않으며 ablation의 비용은 ablation 단계에서 따로 추정·승인한다(2026-11-22 사용자 결정)
 
 ### Requirement: ExperimentSchedulePriority
-작업 체계는 SHALL 발표·최종 보고 일정에 맞춘 작업 우선순위와 축소 범위를 사용자 결정으로 기록하고 축소한 실험을 결과와 한계에 반영한다.
+작업 체계는 SHALL 발표·최종 보고 일정에 맞춘 작업 우선순위를 사용자 결정(2026-11-22)으로 기록하고, 핵심인 agent-base ± OCR-ACI 짝 비교(로컬 주 모델)와 RQ2를 우선 지키며, 일반화 확인(OpenHands·smolagents)·추가 모델·AgenticIR 재구현을 축소 후보로 두고 축소한 실험을 결과와 한계에 반영한다.
 
 #### Scenario: 일정 안에 끝나지 않는 범위
 - GIVEN 제출 제안서의 계획 일정(12/1 발표, 12/3 23:59 최종 보고)과 남은 구현·실험 작업이 있다
 - WHEN 일정 안에 모든 실험을 마칠 수 없다고 판단한다
-- THEN 우선순위와 축소 후보를 사용자에게 제시해 결정받고 축소한 조건을 수행한 것처럼 보고하지 않는다
+- THEN 기록된 축소 후보를 사용자에게 알리고 판단을 받으며 축소한 조건을 수행한 것처럼 보고하지 않는다
+
+#### Scenario: 축소 판단일 지정
+- GIVEN 축소 판단일과 발표 수치 확정일은 사용자가 나중에 정하도록 남겨 두었다(2026-11-22 사용자 결정)
+- WHEN 축소 여부를 판단할 시점이 된다
+- THEN 사용자가 지정한 판단일 전에는 축소를 확정하지 않되 현재 범위의 후보 실험은 계속 진행하고, 발표 수치는 사용자가 지정한 확정일 기준으로 고정한다
 
 #### Scenario: 축소 후 요구사항 정합성
 - GIVEN 사용자가 여러 LLM·프레임워크·ablation·엔진 중 일부를 축소하기로 결정했다

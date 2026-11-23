@@ -1,6 +1,6 @@
 # SDD 문서 진입점 v0.6
 
-이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이다. OpenHands와 smolagents에 공통 OCR-ACI를 더해 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다.
+이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이다. 제안 에이전트 PreOCR-agent(agent-base 에이전트 + OCR-ACI)가 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다. OpenHands·smolagents + OCR-ACI는 같은 ACI의 일반화 확인 행이다.
 
 ## 읽는 순서
 
@@ -18,9 +18,9 @@
 | 1 | [evaluation](specs/evaluation/spec.md) | B-MOD·합성 세트, OCR 엔진, CER/WER | 없음 |
 | 2 | [filter-tools](specs/filter-tools/spec.md) | 공간 필터와 조합 제약 | evaluation |
 | 3 | [judgment-signals](specs/judgment-signals/spec.md) | OCR 신뢰도와 사전 단어 비율 | filter-tools |
-| 4 | [ocr-aci](specs/ocr-aci/spec.md) | OpenHands·smolagents 공용 OCR-ACI 도구·지침, 프레임워크 연동과 판단 신호 기반 유지·복구 | evaluation, filter-tools, judgment-signals |
-| 5 | [baselines](specs/baselines/spec.md) | 무처리, 고정 파이프라인, Bui 등, DocRes, AgenticIR, 별도 Oracle 상한 | evaluation, filter-tools |
-| 6 | [experiments](specs/experiments/spec.md) | RQ1/RQ2, EasyOCR·1회 실행 주 비교표, 두 범용 에이전트의 ACI 짝 비교·여러 LLM·ablation, 비용·실패 분석 | 앞의 모든 capability |
+| 4 | [ocr-aci](specs/ocr-aci/spec.md) | agent-base·OpenHands·smolagents 공용 OCR-ACI 도구·지침·가드레일, 프레임워크 연동 | evaluation, filter-tools, judgment-signals |
+| 5 | [baselines](specs/baselines/spec.md) | 무처리, 고정 파이프라인, Bui 등, DocRes, AgenticIR 재구현, 별도 Oracle 상한 | evaluation, filter-tools |
+| 6 | [experiments](specs/experiments/spec.md) | RQ1/RQ2, EasyOCR·1회 실행 주 비교표, agent-base 제안 짝 비교, OpenHands·smolagents 일반화 확인 짝, 여러 LLM·ablation, 비용·실패 분석 | 앞의 모든 capability |
 | 7 | [deliverables](specs/deliverables/spec.md) | 관찰·원칙·구현·실험을 연결한 논문과 프로젝트 발표 pptx | experiments |
 
 기능 의존에 따른 구현·작성 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments → deliverables이다. 실제 착수는 W0의 선행 검증·해당 사용자 결정·공통 API 확정 후 W1·W2·W3 등을 나눠 진행한다. baselines는 evaluation과 filter-tools만 갖추면 별도로 진행할 수 있다.
@@ -36,6 +36,6 @@
 
 ## 작업을 맡기 전
 
-[design.md 7절](design.md#7-미정-사항)의 사용자 결정과 [9절](design.md#9-작업-간-인터페이스와-검증-인계)의 API 인계 상태를 확인한 뒤 tasks의 파일 소유권·완료 조건을 따른다. OpenHands·smolagents의 이미지 전달은 미검증이며 자체 루프의 비전 지원으로 대체 확인하지 않는다. 실패 유형·원칙은 파일럿 전의 후보이다.
+[design.md 7절](design.md#7-미정-사항)의 사용자 결정과 [9절](design.md#9-작업-간-인터페이스와-검증-인계)의 API 인계 상태를 확인한 뒤 tasks의 파일 소유권·완료 조건을 따른다. 이미지 전달은 W0 검증(2026-11-22, design 9절)에서 세 프레임워크의 시작 메시지 첨부 경로가 모델 요청에 이미지를 넣는 것을 확인했으며, 자체 루프의 비전 지원으로 대체 확인하지 않는다. 실패 유형·원칙은 파일럿 전의 후보이다.
 
 로컬 references/ 폴더(저장소 미포함)는 이전 논문·포스터 참고용이며 git에 커밋하지 않는다. 문서에서 이 폴더의 파일 링크를 배포하지 않는다.
