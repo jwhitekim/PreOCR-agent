@@ -17,8 +17,9 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 - 주 비교표 행은 비에이전트, AgenticIR(재구현), agent-base 에이전트(ACI 없음)와 + OCR-ACI(제안), OpenHands·smolagents 각각 ACI 없음과 + OCR-ACI다. OpenHands·smolagents의 + OCR-ACI 행은 "같은 ACI의 일반화 확인"으로 표기하고 "제안"이라고 쓰지 않는다.
 - ablation 대상은 agent-base + OCR-ACI 한 행이다(OpenHands + OCR-ACI에서 바뀜). 행 내용(C−feedback, C−rollback, C−discrete, C−history)은 그대로 두며, ablation 방식은 모든 실험 후 사용자와 토론해 정한다. 기본 구성의 파일럿·비용 추정·본 실험은 ablation과 독립적으로 진행한다(2026-11-22 사용자 결정).
 - Tesseract 조건과 합성 세트는 만들지 않는다(결정 1·2).
-- 재개는 출력 파일 존재가 아니라 조건·모델·엔진·설정 식별자로 판정한다.
+- 재개는 출력 파일 존재가 아니라 조건·모델·엔진·설정·실행 회차 식별자로 판정한다.
 - 실패 과제도 누락 채점·비용·제출 완료율에 남긴다.
+- 실행기가 준비되면 train 파일럿에서 로컬 주 모델 후보(qwen3.8:27b·qwen3.6:35b-a3b)의 도구 호출 성공률·시간을 비교해 주 모델과 thinking 설정 후보를 근거와 함께 리더에게 보낸다(tasks 선행 체크리스트의 W3 항목). 리더가 design 7절에 기록한다.
 - train 파일럿 실측으로 조건·모델별 사진당 토큰·시간과 200장 본 실험 총비용을 추정해 리더에게 보낸다. 사용자가 승인하기 전에는 본 실험을 돌리지 않는다.
 - 구조와 테스트는 먼저 작성하되, 본 실행(200장)은 W1·W2 통합과 사용자 결정 후 리더 승인으로만 한다.
 
