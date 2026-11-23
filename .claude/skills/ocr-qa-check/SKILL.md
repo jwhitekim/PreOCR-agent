@@ -13,8 +13,8 @@ description: "PreOCR-agent 저장소에서 W1~W4가 완료 보고한 모듈을 �
 
 ## 절차
 
-1. **테스트 실행**: 보고에 적힌 명령과 전체 회귀 `.venv/bin/python -m pytest tests/ -q`를 직접 실행한다. 보고의 통과 수와 실제 결과가 다르면 그 자체로 결함이다.
-2. **Scenario 대조**: 근거 Requirement의 각 Scenario(GIVEN/WHEN/THEN)마다 그것을 검증하는 테스트가 있는지 찾는다. 없는 Scenario는 「미검증」으로 적는다.
+1. **테스트 실행**: 보고에 적힌 명령과 전체 회귀 `.venv/bin/python -m pytest tests/ -q`를 직접 실행한다. 보고에 적힌 테스트(파일·테스트 이름)를 그대로 다시 돌려 결과가 다르면 결함이다. 전체 회귀의 통과 수만 다른 것은 결함이 아니다. 병렬 진행 중에는 다른 묶음이 테스트를 추가해 개수가 바뀐다. 이때는 실패한 테스트가 있는지와 그 테스트의 소유 묶음을 본다.
+2. **Scenario 대조**: 근거 Requirement의 각 Scenario(GIVEN/WHEN/THEN)마다 그것을 검증하는 테스트가 있는지 찾는다. 없는 Scenario는 「미검증」으로 적는다. 판정 범위는 배정된 tasks 항목 문구다. 같은 Requirement라도 다른 항목이 "별도 단계"·"완료 조건이 아니다"로 미룬 부분(예: ablation 실험 결과, 200장 본 실험)은 이번 판정 대상이 아니므로 미검증으로 세지 않는다. 그렇지 않으면 기본 구성 항목이 후속 단계 때문에 통과하지 못한다.
 3. **경계 대조**: `docs/design.md` 9절에 확정된 스키마와 실제 코드를 맞춰 본다.
    - W1 도구의 반환 필드·타입 ↔ W2의 OpenHands·smolagents·agent-base 실행기가 각각 읽는 필드
    - OpenHands·smolagents·agent-base 짝 행이 같은 LLM·temperature 0·최대 턴·웹/MCP 끔·과제문을 쓰고, ACI 유무만 다른지
@@ -24,19 +24,19 @@ description: "PreOCR-agent 저장소에서 W1~W4가 완료 보고한 모듈을 �
 4. **계약 점검**
    - C4 정답 격리: OpenHands·smolagents·agent-base·AgenticIR 실행 환경(Dockerfile, 마운트, 복사 경로, 샌드박스)에 전사 목록·정답·다른 사진·보정 산출물·trajectories가 들어가지 않는지 확인한다. 가능하면 컨테이너 안에서 파일 목록을 실제로 출력해 본다.
    - C3 공통 OCR: AgenticIR을 포함한 모든 행의 채점이 같은 엔진 인스턴스를 거치는지 호출 경로를 따라간다.
-   - C6 누락 채점: 미제출·한도 초과가 삭제 오류로 들어가고 제출 완료율이 기록되는지 테스트나 코드로 확인한다.
-   - C5: 유지·rollback 로직이 + OCR-ACI 경로에만 있고 ACI 없는 환경의 코드·지침에 없는지 OpenHands·smolagents·agent-base 모두 확인한다. 기존 필터 모음 코드도 ACI 없는 행에 없는지 본다(결정 3).
+   - C6 누락 채점: 미제출·한도 초과가 삭제 오류로 들어가고 제출 완료율이 기록되는지 테스트나 코드로 확인한다. "에이전트가 정상 종료했지만 제출물이 없는" 사례를 반드시 넣는다. agent-base는 계획이 끝나고 피드백이 모두 통과하면 `success`를 참으로 둔다(`agent_base/agent.py`의 `plan.done and self.feedback.all_passed(items)`). 실행기가 이 값을 제출 완료로 옮기면 미제출 사진이 성공으로 집계된다. 제출 완료는 `success` 같은 종료 표시가 아니라 design 9절 「제출」에서 확정한 형식(계획 또는 줄별 이미지)의 유효한 제출물이 있는지로 판정하는지 본다.
+   - C5: 미리 제공하는 OCR-ACI 코드·지침(유지·rollback 가드레일 포함)이 + OCR-ACI 경로에만 있고 ACI 없는 환경에 사전 제공되지 않았는지 OpenHands·smolagents·agent-base 모두 확인한다. ACI 없는 에이전트가 실행 중 스스로 작성한 복구 코드는 허용되는 대조군 행동이므로 위반으로 보지 않는다. 기존 필터 모음 코드도 ACI 없는 행에 없는지 본다(결정 3).
    - AgenticIR 미사용: 저장소와 실행 환경에 AgenticIR 클론·복사·import가 없는지 grep으로 확인하고, 논문·표 표기가 "재구현"인지 본다(결정 11).
    - agent-base 설치: PreOCR-agent의 의존성 선언으로 설치되고 agent-base 코드가 PreOCR-agent 트리에 복사되지 않았는지 확인한다. `git -C /home/prml/workspace/agent-base status`로 agent-base 저장소를 수정하지 않았는지 본다(결정 9).
 5. **소유권 점검**: `git status`와 `git diff --stat`으로 해당 묶음이 자기 경계 밖 파일을 고치지 않았는지 본다.
 
 ## 판정과 보고
 
-항목마다 `통과`, `결함`, `미검증` 가운데 하나로 판정한다. 근거 없이 통과로 판정하지 않는다. 확인하지 못한 것은 결함이 아니라 미검증으로 남긴다.
+항목마다 `통과`, `결함`, `미검증` 가운데 하나로 판정한다. 여러 프레임워크(agent-base·OpenHands·smolagents)에 걸친 항목은 프레임워크별로 따로 판정한다. 리더는 agent-base 판정만으로 핵심 경로를 진행하기 때문이다. 근거 없이 통과로 판정하지 않는다. 확인하지 못한 것은 결함이 아니라 미검증으로 남긴다.
 
 ```
 대상: <묶음> / <tasks.md 항목>
-판정: 통과 | 결함 | 미검증
+판정: 통과 | 결함 | 미검증   (프레임워크별 항목이면 agent-base: … / OpenHands: … / smolagents: …)
 실행한 명령과 결과: <명령, 통과/실패 수>
 결함: <파일:줄, 무엇이 어떤 근거와 어긋나는지, 재현 방법>
 미검증: <확인하지 못한 것과 이유>
