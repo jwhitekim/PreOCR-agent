@@ -48,7 +48,7 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 #### Scenario: 필수 여러 LLM 비교
 - GIVEN 모델 목록은 design 7절의 결정(로컬 주 모델, 게이트웨이 추가 모델 claude-haiku-5.5·gpt-5-nano)을 따르며 모델별·프레임워크별 비전 전달을 검증한다
 - WHEN 검증에서 설정을 고정한 뒤 모델별 실험을 수행한다
-- THEN 각 모델에서 agent-base 에이전트 ± OCR-ACI 짝 행을 같은 모델·공통 설정으로 비교하고 범용 에이전트 짝 행은 로컬 주 모델에서만 수행하며, 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
+- THEN 각 모델에서 agent-base 에이전트 ± OCR-ACI 짝 행을 같은 모델·공통 설정으로 비교하고 OpenHands·smolagents 짝 행은 로컬 주 모델에서만 수행하며, 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
 
 ### Requirement: ExperimentAgentComparison
 범용 에이전트 비교 실험은 SHALL OpenHands와 smolagents 각각에서 ACI 유무만 다른 두 조건을 같은 LLM·평가 대상·OCR 설정으로 비교하며, 범용 에이전트 비교 대상은 이 두 개로 한정한다.
@@ -106,12 +106,12 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 - THEN 바뀌는 요구사항과 충족하지 못한 범위를 proposal·spec·tasks에 기록하고 축소한 실행을 원래 요구사항의 완료로 처리하지 않는다
 
 ### Requirement: ExperimentFailureAnalysis
-실패 분석은 SHALL 무처리보다 정확도가 악화된 사례를 열화 유형과 OCR 엔진별로 분석한다.
+실패 분석은 SHALL 무처리보다 정확도가 악화된 사례를 적용 필터·판단 신호 이력으로 분석하고, 선택한 사례에는 연구자가 사진을 보고 판단한 열화 특성을 정성 관찰로 붙인다. B-MOD에 열화 유형 라벨이 없으므로 열화 유형별 집계 수치는 내지 않으며, OCR 엔진은 EasyOCR 하나만 다룬다(2026-11-23 사용자 결정).
 
 #### Scenario: 성능 악화 원인 확인
 - GIVEN 무처리보다 오류가 늘어난 이미지와 전처리·점수 이력이 있다
 - WHEN 실패 사례를 정리한다
-- THEN 이미지 열화·적용 필터·OCR 엔진·판단 신호와 실제 오류의 관계를 근거로 한계를 설명한다
+- THEN 적용 필터·판단 신호와 실제 오류의 관계를 근거로 한계를 설명하고, 선택 사례의 열화 특성은 연구자 판단에 따른 정성 관찰임을 밝힌다
 
 ### Requirement: ExperimentHeldOutEvaluation
 실험 절차는 SHALL B-MOD valid를 테스트 전용으로 유지하고 별도 검증에서 설정을 확정하며 작은 예비 결과와 본 실험 결과를 구분한다.

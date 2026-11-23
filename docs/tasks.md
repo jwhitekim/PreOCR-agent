@@ -1,6 +1,6 @@
 # 전체 구현 체크리스트 v0.5
 
-기준일은 2026-11-20이다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
+기준일은 2026-11-20이며 2026-11-22 결정·W0 결과까지 반영했다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
 
 작업 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments → deliverables이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 앞선 다섯 capability에, deliverables는 experiments에 의존한다. 미정 값은 구현 또는 작성 시 확정해 design에 기록한다. 기존 `[x]`는 기존 경로에서 확인한 범위이며 새 OpenHands·smolagents 통합의 완료를 뜻하지 않는다.
 
@@ -24,7 +24,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 ### 검증 명령과 기록
 
-경로는 저장소 루트 기준이다. 현재 `.venv/bin/python -m pytest --version`은 pytest 8.3.4이며, `.venv/bin/python -m pytest tests/ -q`로 아래 여섯 파일의 99개 테스트가 모두 통과했다(2026-11-20). 새 ACI·런타임·합성 테스트는 아직 없으며 생성 후 W0가 실제 명령을 추가한다.
+경로는 저장소 루트 기준이다. 현재 `.venv/bin/python -m pytest --version`은 pytest 8.3.4이며, `.venv/bin/python -m pytest tests/ -q`로 아래 여섯 파일의 99개 테스트가 모두 통과했다(2026-11-20). 새 ACI·런타임 테스트는 아직 없으며 생성 후 W0가 실제 명령을 추가한다. 합성 세트는 만들지 않으므로 합성 테스트도 없다(2026-11-21 사용자 결정).
 
 | 범위 | 현재 실행 가능한 단위 테스트 명령 |
 | --- | --- |
@@ -39,7 +39,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 ### 선행 검증·결정 체크리스트
 
-아래는 모두 W0 담당이다. 미결정·미검증 항목과 연결된 작업은 보류한다. 예상과 다른 출력이나 결정 충돌은 해당 의존 작업을 멈추고 근거·영향을 보고하며, 해결 후 공통 기록을 갱신해 재개한다.
+아래는 `W3:`처럼 담당을 따로 적은 항목을 빼고 W0 담당이다. 미결정·미검증 항목과 연결된 작업은 보류한다. 예상과 다른 출력이나 결정 충돌은 해당 의존 작업을 멈추고 근거·영향을 보고하며, 해결 후 공통 기록을 갱신해 재개한다.
 
 - [x] 여러 LLM 목록을 사용자에게 확인하고 모델 ID와 결정 날짜를 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
 - [ ] W3: train 파일럿에서 로컬 주 모델(qwen3.8:27b·qwen3.6:35b-a3b)의 도구 호출 성공률·시간을 비교해 주 모델과 thinking 설정을 정하고 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
@@ -53,13 +53,14 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] 발표·최종 보고 일정 기준의 작업 우선순위와 축소 후보를 확정하고 기록한다(2026-11-22 사용자 결정: 핵심은 agent-base ± OCR-ACI 짝 비교와 RQ2, 일반화 확인·추가 모델·AgenticIR 재구현은 축소 후보). (근거: ExperimentSchedulePriority)
 - [ ] 축소를 결정하면 바뀌는 요구사항과 충족하지 못한 범위를 proposal·spec·tasks에 기록하고 실행 행렬을 갱신한다. (근거: ExperimentSchedulePriority)
 - [ ] W3가 인계한 본 실험 비용 추정을 사용자에게 보고하고 승인 여부를 기록한다. (근거: ExperimentBudgetEstimate)
+- [ ] ablation 단계에서 W3가 따로 추정한 ablation 비용을 사용자에게 보고하고 승인 여부를 기록한 뒤 ablation을 실행한다. (근거: ExperimentBudgetEstimate)
 - [x] 자체 루프(agent.py·run_agent.py·기존 agent YAML)를 삭제하기로 한 사용자 결정(2026-11-21)을 기록하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)
 - [x] 투고처를 정하지 않고 최종 보고의 CVPR 형식으로 대체한다는 사용자 결정(2026-11-21)을 기록하고 원고 형식의 적용 기준으로 삼는다. (근거: DeliverablePaperStructure)
 - [ ] 발표 템플릿을 사용자에게 받아 적용한다. 발표 2026-12-01·19장 이내는 사용자 결정(2026-11-21)으로 기록했다. (근거: DeliverablePresentationDeck)
 - [x] 논문·발표 파일을 저장소 안에 두고 .git/info/exclude로 커밋에서 제외하기로 한 사용자 결정(2026-11-21)을 기록하고 배치를 확정한다. (근거: DeliverableArtifactLocation)
 - [x] OpenHands SDK의 이미지가 실제 모델 요청에 포함되는지 train 몽타주로 검증하고 버전·설정·성공 또는 실패 근거를 기록한다. (근거: AciVisionDeliveryValidation)
 - [x] smolagents 버전·images 인자 타입별 실제 이미지 전달을 train 몽타주로 검증하고 근거를 기록한다. (근거: AciVisionDeliveryValidation)
-- [x] 사용자 선택 모델마다 두 프레임워크의 게이트웨이 경유 비전 전달·응답을 검증하고 실패 시 모델을 임의 교체하지 않고 보고한다. (근거: AciVisionDeliveryValidation)
+- [x] 사용자 선택 모델(로컬 후보 2개·게이트웨이 모델 2개)마다 agent-base·OpenHands·smolagents 세 프레임워크의 비전 전달·응답을 검증하고 실패 시 모델을 임의 교체하지 않고 보고한다. (근거: AciVisionDeliveryValidation)
 - [ ] 도구 API·사진/줄 ID·제출·실행 기록·실제 경로를 design 9절에 확정한 뒤 W1·W2·W3에 인계한다. (근거: AciInterfaceAgreement)
 - [x] 기존 전체 단위 테스트를 실제 실행하고 기준 결과와 미검증 범위를 기록한다(2026-11-20, 99개 통과). (근거: ExperimentIntegrationVerification)
 - [ ] 묶음별 실제 담당 파일·출력 경로·새 테스트 명령·완료 조건을 배정하고 충돌 시 정지·인계·재개 기록을 관리한다. (근거: ExperimentWorkstreamHandoff)
@@ -148,12 +149,12 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W3: EasyOCR 단일 엔진의 B-MOD 난이도별 판단 신호와 실제 오류율의 관계를 RQ2로 분석하고, 열화 유형별·엔진 간 분석은 미충족으로 논문 한계에 명시한다(2026-11-22 사용자 결정). (근거: ExperimentRqTwo)
 - [ ] W3: paired 검정 방법을 확정하고 B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트·AgenticIR(재구현)·agent-base 에이전트 ± OCR-ACI·OpenHands·smolagents(일반화 확인) ± OCR-ACI의 CER/WER 주 비교표와 제출 완료율·효율을 사진별 대응으로 보고한다. (근거: ExperimentAciComparison)
 - [ ] W3: ablation 단계(방식 토론 뒤)에 W1이 구현·검증한 C−feedback·C−rollback·C−discrete·C−history를 같은 모델·엔진·사진 집합의 agent-base 에이전트 + OCR-ACI 전체 구성과 각각 비교한다. (근거: ExperimentAblations)
-- [ ] W3: 사용자 선택과 비전 검증을 마친 여러 LLM마다 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고, 범용 에이전트 ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행하며(2026-11-22 사용자 결정), 비에이전트·고정 설정 AgenticIR 결과는 공통 사용하고 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
+- [ ] W3: 사용자 선택과 비전 검증을 마친 여러 LLM마다 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고, OpenHands·smolagents ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행하며(2026-11-22 사용자 결정), 비에이전트·고정 설정 AgenticIR 결과는 공통 사용하고 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
 - [ ] W3: OpenHands·smolagents 각각 ACI 유무만 다른 짝 비교를 수행하고 정확도·제출 완료율·효율과 프레임워크 간 설정 차이를 보고하며 추가 범용 에이전트는 포함하지 않는다. (근거: ExperimentAgentComparison)
 - [ ] W3: 본 실험 전에 train 검증 분할에서 ACI 없는 agent-base 에이전트의 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
 - [ ] W3: train 파일럿 실측으로 기본 구성(ablation 제외)의 조건·모델별 사진당 토큰·시간과 200장 본 실험 총비용을 추정해 W0에 인계하며, ablation 비용은 ablation 단계에서 따로 추정한다(2026-11-22 사용자 결정). (근거: ExperimentBudgetEstimate)
 - [ ] W3: 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
-- [ ] W3: 무처리보다 악화된 사례를 열화·엔진·필터·판단 신호 이력으로 분석한다. (근거: ExperimentFailureAnalysis)
+- [ ] W3: 무처리보다 악화된 사례를 필터·판단 신호 이력으로 분석하고, 선택 사례에 연구자가 사진을 보고 판단한 열화 특성을 정성 관찰로 붙인다(열화 유형별 집계 수치는 내지 않음, 2026-11-23 사용자 결정). (근거: ExperimentFailureAnalysis)
 - [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
 
 - [ ] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)

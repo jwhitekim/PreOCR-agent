@@ -56,7 +56,7 @@ Yang et al., SWE-agent, NeurIPS 2024는 ACI를 에이전트가 사용할 명령�
 | 1 서론 | 정답 없는 적응형 전처리 문제, 범용 에이전트의 한계 가설과 기여 |
 | 2 The Agent-Computer Interface | ACI 정의, ACI 없는 agent-base 에이전트가 OpenCV·OCR을 직접 쓰는 train 파일럿의 관찰, 그 관찰에서 도출한 원칙 |
 | 3 OCR-ACI 설계 | 원칙별 도구와 가드레일만 소개. 에이전트 프레임워크와의 결합·런타임은 한두 문장으로 두고 세부는 부록 |
-| 4 실험 | 주 비교표, 여러 LLM의 범용 에이전트 짝 비교, 원칙별 ablation, 효율과 실패 분석 |
+| 4 실험 | 주 비교표, 여러 LLM의 agent-base 짝 비교와 로컬 주 모델의 OpenHands·smolagents 짝 비교, 원칙별 ablation, 효율과 실패 분석 |
 | 5 관련 연구·6 결론 | 관련 접근과의 관계, 확인한 기여와 한계 |
 | 부록 | 판단 신호 보정, 비교군 보정, 런타임·버전의 재현 세부 |
 

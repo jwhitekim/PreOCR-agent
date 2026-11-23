@@ -1,6 +1,6 @@
 # SDD 문서 진입점 v0.6
 
-이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이다. 제안 에이전트 PreOCR-agent(agent-base 에이전트 + OCR-ACI)가 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다. OpenHands·smolagents + OCR-ACI는 같은 ACI의 일반화 확인 행이다.
+이 문서는 「OCR을 위한 에이전트 기반 적응형 전처리」의 요구사항과 구현 상태를 연결한다. 기준일은 2026-11-20이며 2026-11-22 결정·W0 결과까지 반영했다. 제안 에이전트 PreOCR-agent(agent-base 에이전트 + OCR-ACI)가 고정 OCR 앞에서 사진별 공간 필터를 선택하고, 정답 없이 얻는 판단 신호로 결과를 유지하거나 복구하는 시스템을 다룬다. OpenHands·smolagents + OCR-ACI는 같은 ACI의 일반화 확인 행이다.
 
 ## 읽는 순서
 
@@ -15,7 +15,7 @@
 
 | 순서 | capability | 내용 | 직접 의존 |
 | --- | --- | --- | --- |
-| 1 | [evaluation](specs/evaluation/spec.md) | B-MOD·합성 세트, OCR 엔진, CER/WER | 없음 |
+| 1 | [evaluation](specs/evaluation/spec.md) | B-MOD(합성 세트는 범위 제외), OCR 엔진, CER/WER | 없음 |
 | 2 | [filter-tools](specs/filter-tools/spec.md) | 공간 필터와 조합 제약 | evaluation |
 | 3 | [judgment-signals](specs/judgment-signals/spec.md) | OCR 신뢰도와 사전 단어 비율 | filter-tools |
 | 4 | [ocr-aci](specs/ocr-aci/spec.md) | agent-base·OpenHands·smolagents 공용 OCR-ACI 도구·지침·가드레일, 프레임워크 연동 | evaluation, filter-tools, judgment-signals |
