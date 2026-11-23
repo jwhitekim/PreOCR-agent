@@ -26,7 +26,7 @@ W0 문서 커밋은 사전 허락되어 있다. 팀장이 4단계의 커밋 방�
 | S2 | ocr-aci spec ↔ design 4·9절 ↔ tasks 4절 ↔ aci-tools-dev·runtime-dev·ocr-vision-check |
 | S3 | baselines spec ↔ design 5절 ↔ tasks 5절 ↔ baseline-dev ↔ 해당 코드 |
 | S4 | experiments·deliverables spec ↔ design 6·8절 ↔ tasks 6·7절 ↔ experiment-dev |
-| S5 | contract·proposal·docs/README.md ↔ design 7절 결정 ↔ tasks 선행 체크리스트 ↔ ocr-orchestrator·ocr-qa-check·ocr-qa·ocr-workstream-protocol·CLAUDE.md |
+| S5 | contract·proposal·docs/README.md·docs-rules ↔ design 7절 결정 ↔ tasks 선행 체크리스트 ↔ ocr-orchestrator·ocr-qa-check·ocr-qa·ocr-workstream-protocol·CLAUDE.md |
 
 각 샤드는 맡은 문서의 코드 인용을 실제 정의·호출부까지 따라간다. 스킬에 딸린 스크립트도 해당 샤드가 읽는다.
 팀장은 파일 목록을 표와 대조해 남은 파일·절을 S5에 명시한다. 여기에는 docs-rules, 이 스킬, tasks의 공통 배정·인계 규칙도 들어간다.
