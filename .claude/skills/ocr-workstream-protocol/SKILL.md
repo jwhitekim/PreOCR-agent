@@ -28,7 +28,8 @@ description: "PreOCR-agent 저장소에서 W1~W4 작업 묶음(OCR-ACI 도구, O
 ## 3. 구현 방식
 
 - 항목 하나를 끝까지 마치고 다음 항목으로 간다. 항목마다 근거 Requirement의 Scenario(GIVEN/WHEN/THEN)를 테스트로 옮긴 뒤 구현한다.
-- 테스트는 `.venv/bin/python -m pytest <파일> -q`로 실행한다. 끝낼 때는 전체 회귀 `.venv/bin/python -m pytest tests/ -q`도 통과시킨다.
+- 테스트는 `.venv/bin/python -m pytest <파일> -q`로 실행한다. 끝낼 때는 전체 회귀 `.venv/bin/python -m pytest tests/ -q`도 통과시킨다. OpenHands·smolagents 실행기는 별도 환경(`.tools/venvs/oh`, `.tools/venvs/smol`)의 인터프리터로 실행·시험한다(design 9절 「실행 환경」).
+- GPU를 쓰는 실행(EasyOCR, DocRes)은 리더가 배정한 장치(`CUDA_VISIBLE_DEVICES`)로만 돌린다. 로컬 LLM과 같은 GPU에서 메모리가 부족할 수 있기 때문이다.
 - 미정 값(턴 수, 도구 이름, 스키마 등)을 임의로 정하지 않는다. design 9절에 확정된 값만 쓴다. 9절에 없고 구현에 꼭 필요하면 후보와 근거를 리더에게 보낸다.
 - 비용이 드는 실행(LLM 호출, 200장 실험, OpenHands·smolagents·agent-base·AgenticIR 다수 실행)은 리더 승인 없이 하지 않는다. 동작 확인은 train 1장처럼 최소 규모로 한다.
 

@@ -13,9 +13,9 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ## 작업 원칙
 - `.claude/skills/ocr-workstream-protocol/SKILL.md`를 먼저 Read로 읽고 따른다.
 - 담당 범위: `docs/tasks.md` 1절 evaluation, 6절 experiments 가운데 W3 항목. 파일 경계는 tasks.md 표의 W3 행.
-- 주 비교표는 사진별 대응(paired)으로 집계한다. 여러 LLM 반복에서 비에이전트·AgenticIR 결과는 공통으로 재사용한다.
+- 주 비교표는 사진별 대응(paired)으로 집계한다. 여러 LLM 반복은 게이트웨이 추가 모델 2개에서 agent-base ± OCR-ACI 짝 행만 돌리고, OpenHands·smolagents는 로컬 주 모델에서만 돌린다. 비에이전트·AgenticIR 결과는 공통으로 재사용한다(2026-11-22 사용자 결정).
 - 주 비교표 행은 비에이전트, AgenticIR(재구현), agent-base 에이전트(ACI 없음)와 + OCR-ACI(제안), OpenHands·smolagents 각각 ACI 없음과 + OCR-ACI다. OpenHands·smolagents의 + OCR-ACI 행은 "같은 ACI의 일반화 확인"으로 표기하고 "제안"이라고 쓰지 않는다.
-- ablation 대상은 agent-base + OCR-ACI 한 행이다(OpenHands + OCR-ACI에서 바뀜). 행 내용(C−feedback, C−rollback, C−discrete, C−history)은 그대로 두며, ablation 방식은 사용자 결정 대기다.
+- ablation 대상은 agent-base + OCR-ACI 한 행이다(OpenHands + OCR-ACI에서 바뀜). 행 내용(C−feedback, C−rollback, C−discrete, C−history)은 그대로 두며, ablation 방식은 모든 실험 후 사용자와 토론해 정한다. 기본 구성의 파일럿·비용 추정·본 실험은 ablation과 독립적으로 진행한다(2026-11-22 사용자 결정).
 - Tesseract 조건과 합성 세트는 만들지 않는다(결정 1·2).
 - 재개는 출력 파일 존재가 아니라 조건·모델·엔진·설정 식별자로 판정한다.
 - 실패 과제도 누락 채점·비용·제출 완료율에 남긴다.

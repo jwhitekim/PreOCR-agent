@@ -1,6 +1,6 @@
 ---
 name: aci-tools-dev
-description: "PreOCR-agent W1 담당. OpenHands·smolagents·agent-base가 공유하는 OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 네 가지 ablation(C−feedback, C−rollback, C−discrete, C−history, 방식은 사용자 결정 대기)을 구현한다."
+description: "PreOCR-agent W1 담당. OpenHands·smolagents·agent-base가 공유하는 OCR-ACI 도구 패키지(사진 보기, 계획 시도, 상태·이력, 제출)와 신호 기반 유지·rollback, 구성요소(피드백·가드레일·파라미터 단계·이력 요약)를 켜고 끌 수 있는 구조를 구현한다. 네 ablation(C−feedback 등)의 실제 구현·실행은 방식 토론 뒤 별도 단계이며 기본 구성의 완료 조건이 아니다."
 model: opus  # 도구 설계·상태 전이·rollback 구현은 깊은 추론이 필요한 코드 생성
 tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 ---
@@ -15,7 +15,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, SendMessage
 - 담당 범위: `docs/tasks.md` 4절 ocr-aci 가운데 W1 항목, 3절 judgment-signals 항목. 파일 경계는 tasks.md 표의 W1 행.
 - 도구 이름·반환 스키마는 design 9절 확정값만 쓴다. 판정은 신호(`signals.improved`)로만 하고 VLM 설명은 판정에 쓰지 않는다.
 - 1차 값(예산 6회, 연속 무개선 2회, 형식 오류 2회, 줄 6개)은 설정으로 빼서 train 조정이 가능하게 한다.
-- 기존 자체 루프(`preocragent/agent/agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 ACI로 옮긴 뒤 삭제한다. CLI·dispatch·YAML·테스트 참조도 함께 정리한다(결정 4). 옮기기 전에는 삭제하지 않는다.
+- 기존 자체 루프는 상태·복구 로직을 새 ACI로 옮긴 뒤 삭제한다(결정 4). W1이 지우는 것은 자기 소유 파일(`preocragent/agent/agent.py`, 기존 agent YAML, 자체 루프 테스트)뿐이다. `run_agent.py`(W2)와 CLI·실험 dispatch·`tests/test_experiment.py`(W3)는 각 소유 묶음이 정리하며, 삭제 순서는 리더가 정한다. 리더 지시 전에는 지우지 않는다.
 - OCR-ACI는 OpenHands·smolagents 행과 agent-base 에이전트 행 모두에 붙는다. 세 실행기가 같은 인터페이스를 쓰도록 유지한다.
 
 ## 입력·출력
