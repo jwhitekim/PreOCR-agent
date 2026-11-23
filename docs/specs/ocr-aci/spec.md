@@ -50,7 +50,7 @@ OCR-ACI 실행 체계는 SHALL 모든 범용 에이전트 조건에 같은 공�
 #### Scenario: 시작 시 이미지 1회 제공
 - GIVEN 같은 사진의 원본 줄 이미지가 있다
 - WHEN 실행기가 과제를 시작한다
-- THEN 첫 메시지에 원본 줄 몽타주를 첨부하고 이후 도구 결과에는 이미지를 넣지 않는다
+- THEN 첫 메시지에 원본 줄 몽타주를 첨부하고 이후 도구 결과에는 이미지를 넣지 않으며, 몽타주 표시는 최대 6줄이고 6줄을 넘는 대상 줄도 전처리·OCR·판단 점수·제출·채점에 모두 사용한다(2026-11-22 사용자 결정)
 
 #### Scenario: 정답 없는 상태 관찰
 - GIVEN 초기 또는 현재 최고 상태의 공통 OCR 결과가 있다
@@ -90,6 +90,11 @@ OCR-ACI는 SHALL 계획 시도 도구 안의 가드레일로 판단 신호가 �
 - GIVEN 현재 최고 상태와 여러 계획의 시도 기록이 있다
 - WHEN 상태·이력 조회를 요청한다
 - THEN 현재 최고 상태와 시도별 계획·점수·유지 또는 복구 요약을 반환하고 전체 관찰을 누적해 반환하지 않는다
+
+#### Scenario: 프레임워크 문맥 유지 방식 보존
+- GIVEN 기본 구성은 각 프레임워크의 기본 문맥 유지 방식을 그대로 쓰고 실제 모델 입력 토큰을 실행 기록에 남긴다(2026-11-22 사용자 결정)
+- WHEN 상태·이력 조회 도구가 요약을 반환한다
+- THEN 요약 반환이 프레임워크의 문맥 관리를 바꾸지 않으며 문맥 관리 방식의 비교는 ablation 토론 후보로 둔다
 
 #### Scenario: 같은 계획 재시도
 - GIVEN 동일한 계획이 이미 시도 이력에 있다
@@ -157,7 +162,7 @@ OCR-ACI는 SHALL B-MOD에서 같은 촬영 사진의 줄 묶음에 하나의 전
 
 #### Scenario: 프레임워크별 이미지 전달 근거 확보
 - GIVEN 사용자 선택 모델과 train 줄 몽타주 및 시험할 프레임워크 버전·설정이 있다
-- WHEN agent-base의 Observation.images(LLM generate의 images 인자), OpenHands의 IPython/도구 출력 PNG 또는 smolagents의 images 인자로 이미지를 전달한다
+- WHEN agent-base의 Observation.images(LLM generate의 images 인자), OpenHands SDK 사용자 메시지의 ImageContent 또는 smolagents의 images 인자로 이미지를 전달한다
 - THEN 실제 요청의 이미지 항목과 모델 응답을 대조하고 모델 ID·게이트웨이·프레임워크·버전·설정·입력 ID·성공 또는 실패 근거와 smolagents images 인자 타입을 기록한다
 
 #### Scenario: 이미지 전달 실패
@@ -188,3 +193,11 @@ OCR-ACI 작업 체계는 SHALL 도구 API·이미지 전달·제출·실행 기�
 - GIVEN agent-base 프레임워크가 로컬 저장소에 있고 PreOCR-agent의 의존성 설치 방식이 정해져 있다
 - WHEN 제안 에이전트와 agent-base 에이전트 조건의 실행 환경을 구성한다
 - THEN agent-base 모듈을 패키지로 import하여 사용하고 설치한 버전과 설치 방식을 기록하며 ACI 없는 조건에는 OCR-ACI 코드·지침을 두지 않는다
+
+### Requirement: AciComponentToggles
+OCR-ACI는 SHALL 피드백·가드레일·파라미터 단계·이력 요약 구성요소를 설정으로 하나씩 켜고 끌 수 있게 하고, 모두 켠 기본값에서 기본 구성(ablation 없는 OCR-ACI)과 같은 동작을 한다. 네 ablation 조건의 실험·비교는 ExperimentAblations의 별도 단계다(2026-11-22 사용자 결정).
+
+#### Scenario: 구성요소 전환과 기본값 동작
+- GIVEN OCR-ACI 설정에 네 구성요소의 켜기·끄기 항목이 있고 기본값은 모두 켜짐이다
+- WHEN 기본값과 구성요소 하나를 끈 설정으로 각각 같은 사진의 도구를 호출한다
+- THEN 기본값은 기본 구성과 같은 도구 응답을 내고, 끈 설정은 해당 구성요소만 빠진 응답을 내며 나머지 도구 동작은 같다
