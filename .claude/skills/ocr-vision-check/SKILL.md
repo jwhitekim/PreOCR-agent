@@ -1,6 +1,6 @@
 ---
 name: ocr-vision-check
-description: "PreOCR-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG), smolagents(images 인자), agent-base(Observation.images → LLM generate(images=...))가 train 줄 몽타주 이미지를 실제 모델 요청에 넣는지, 게이트웨이 경유 선택 모델이 그 이미지를 읽는지 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
+description: "PreOCR-agent W0 선행 검증. agent-base(Observation.images → generate(images=...)), smolagents(run의 images 인자), OpenHands SDK(Message의 ImageContent)가 과제 시작 메시지의 줄 몽타주를 실제 모델 요청에 넣는지, 로컬·게이트웨이 선택 모델이 그 이미지를 읽는지 요청 원문 기록으로 확인하고 design에 기록한다(근거: AciVisionDeliveryValidation). '이미지 전달 검증', '비전 검증', 'W0 검증', 'OpenHands가 이미지 넘기는지 확인', '모델·프레임워크 버전 바꿨는데 이미지 되는지 다시 봐줘' 같은 요청이나 ocr-orchestrator 1단계에서 사용한다. 모델 성능 비교나 OCR 정확도 측정에는 쓰지 않는다."
 ---
 
 # 이미지 전달 검증 (W0)
@@ -9,36 +9,32 @@ description: "PreOCR-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG
 
 "에이전트가 이미지에 대해 그럴듯하게 답했다"는 근거가 아니다. 모델은 파일 이름이나 OCR 텍스트만 보고도 추측할 수 있다. 그래서 **요청 원문에 이미지 항목이 있는지**와 **이미지에만 있는 정보를 모델이 맞히는지**를 함께 본다.
 
-## 준비
+## 역할 나누기
 
-1. 사용자가 고른 LLM 목록을 `docs/design.md` 7절에서 확인한다. 없으면 멈추고 사용자에게 묻는다. 모델을 임의로 고르지 않는다.
-2. train에서 사진 1장을 고르고 줄 몽타주 PNG를 만든다. 입력 ID(`photo_id`, 줄 ID)를 기록한다.
-3. **이미지에만 있는 확인 신호**를 정한다. 예: 몽타주 위에 무작위 4자리 숫자나 단어를 크게 그려 넣는다. 이 값은 프롬프트·파일 이름·도구 텍스트 출력 어디에도 넣지 않는다. 테스트 정답이 아니라 리더가 만든 값이므로 C4와 충돌하지 않는다.
-4. 게이트웨이 설정은 저장소 관례를 따른다: `OPENAI_BASE_URL`, `OPENAI_API_KEY`를 셸에 export한다(`.env.example` 참고). 키 값은 기록하지 않는다. 로컬 주 모델(ollama)은 같은 서버의 `http://127.0.0.1:11434/v1`을 쓰며 키가 필요 없다. 로컬 모델은 thinking 설정을 기록한다.
-5. 비용을 줄이기 위해 각 시도는 최대 턴을 작게(예: 3) 두고 사진 1장만 쓴다.
+프레임워크·모델 조합은 서로 독립이라 **직원을 프레임워크별로 병렬 실행**한다. 순서대로 돌리면 시간만 길어진다(2026-11-22 W0는 직원 3명으로 약 5분). 대신 판정 근거가 흔들리지 않도록 아래 둘은 리더가 맡는다.
 
-## 프레임워크별 절차
+- **공통 준비물:** 몽타주, 확인 신호, 질문 문구, 기록 프록시, 직원 지시문(BRIEF). 직원마다 다르게 만들면 결과를 비교할 수 없다.
+- **판정:** 직원의 해석이 아니라 프록시 로그 원문을 리더가 직접 열어 판정한다. 직원에게는 확인 신호 값을 알리지 않는다.
 
-세 실행 경로 모두 같은 몽타주, 같은 확인 신호, 같은 질문을 쓴다. 질문 예: "이미지 맨 위에 적힌 숫자를 그대로 답하라."
+## 준비 (리더)
 
-### OpenHands
+1. 모델 목록을 `docs/design.md` 7절에서 확인한다. 없으면 멈추고 사용자에게 묻는다. 모델을 임의로 고르지 않는다.
+2. train에서 사진 1장(`select_photos(seed=0, max_photos=1)`)을 골라 줄 몽타주 PNG를 만들고, 맨 위에 무작위 4자리 숫자를 크게 그려 넣는다. 숫자는 `input.json`에만 두고 프롬프트·파일 이름·도구 출력에 넣지 않는다. 리더가 만든 값이므로 C4와 충돌하지 않는다.
+3. 요청 원문은 기록 프록시로 남긴다: `scripts/log_proxy.py`. 직원마다 포트와 로그 파일을 따로 준다. 프록시는 `/local/v1`을 로컬 ollama(`127.0.0.1:11434`)로, `/gw/v1`을 `.env`의 게이트웨이로 보내고 키는 프록시가 붙인다. 그래서 직원은 키를 볼 필요가 없고 로그에도 키가 남지 않는다. 쓰기 전에 두 경로로 짧은 요청을 한 번씩 보내 동작을 확인한다.
+4. BRIEF에 입력, 질문(`Reply with only the number written in red at the top of the image.`), 모델 표, 돌려줄 원문 형식, 멈출 조건을 적는다. 로컬 모델은 thinking을 끄고(`reasoning_effort: "none"`) temperature 0, 최대 턴 3으로 둔다.
+5. 프레임워크는 별도 venv에 설치한다(`.tools/venvs/`). 본 환경 `.venv`를 건드리지 않기 위해서다.
 
-- 경로: 에이전트가 IPython에서 몽타주를 표시하거나 도구 출력으로 PNG를 반환하게 한다. 완성된 ACI 없이 최소 코드로 시험한다.
-- 요청 원문 확보: OpenHands의 LLM 요청 로깅 설정(예: 완료 요청 로그 옵션)이나 게이트웨이 쪽 요청 기록을 켠다. 정확한 옵션 이름은 설치한 버전의 문서·소스에서 확인하고, 확인한 이름을 기록한다.
-- 확인: 해당 턴의 요청 메시지에 이미지 항목(예: `image_url` 형식 콘텐츠)이 있는지, base64 길이가 몽타주 크기와 맞는지 본다.
+## 프레임워크별 확인할 경로
 
-### smolagents
+현재 설계에서 필수 경로는 **첫 메시지 첨부**다. 도구 결과 이미지는 쓰지 않으므로 참고로만 시험한다.
 
-- 경로: `images` 인자로 몽타주를 넘긴다. 받는 타입(PIL 이미지, 경로, 바이트 등)이 버전마다 다를 수 있으므로 시도한 타입별로 결과를 따로 기록한다. 도구 반환값으로 이미지를 돌려주는 경로도 OCR-ACI에 필요하면 같이 시험한다.
-- 요청 원문 확보: 모델 객체를 감싸 보내는 메시지를 기록하거나 게이트웨이 요청 기록을 쓴다.
-- 확인: OpenHands와 같은 기준으로 본다.
+| 프레임워크 | 첫 메시지 첨부 | 참고: 2026-11-22 결과 |
+| --- | --- | --- |
+| agent-base | 환경의 `Observation.images` → 지각 모듈 `generate(images=...)`. LLM은 `agent_base.llm.OpenAICompatLLM` | 성공. 계획 모듈은 이미지를 받지 않고 지각 요약만 받는다 |
+| smolagents | `agent.run(task, images=[PIL.Image])` | 성공. 도구가 반환한 이미지는 요청에 들어가지 않는다 |
+| OpenHands SDK | 사용자 `Message`의 `ImageContent` | 로컬 모델은 `capability_overrides={"supports_vision": True}`가 있어야 성공 |
 
-### agent-base
-
-- 경로: 사진 보기 도구 결과를 `Observation.images`로 담고, LLM 호출에서 `generate(images=...)`로 넘긴다. LLM provider가 OpenAI 호환 게이트웨이를 거치는지 확인한다.
-- 요청 원문 확보: agent-base의 LLM 호출 로그나 게이트웨이 요청 기록을 쓴다. 로깅 수단이 없으면 멈추고 보고한다. agent-base 저장소는 수정하지 않는다.
-- OpenAI 호환 게이트웨이 provider가 agent-base에 없으면 이 점검은 멈추고, 변경 요청을 리더에게 보고한다(runtime-dev 오류 처리와 같다).
-- 확인: OpenHands와 같은 기준으로 본다.
+프레임워크는 모델 메타데이터로 비전 지원을 스스로 판정해 이미지를 조용히 버리거나, 요청을 보내기 전에 고정 문구로 끝낼 수 있다. 그래서 "답이 왔다"가 아니라 **프록시 로그에 이미지 항목이 있는지**로만 판정한다. Responses API(`/responses`)는 이미지가 `input_image`로 실리므로 프록시의 `images` 필드에 잡히지 않는다. 이 경우 요청 본문을 직접 확인한다.
 
 ## 판정
 
@@ -53,7 +49,7 @@ description: "PreOCR-agent W0 선행 검증. OpenHands(IPython/도구 출력 PNG
 
 ## 기록
 
-`docs/design.md` 9절 「이미지 전달」 칸과 `docs/tasks.md` 체크리스트에 반영한다(docs는 리더만 고친다). 원본 기록은 `trajectories/W0/vision_check/`에 둔다.
+`docs/design.md` 9절 「W0 이미지 전달 검증 결과」 표와 `docs/tasks.md` 체크리스트에 반영한다(docs는 리더만 고친다). 원본 기록(몽타주, input.json, 프록시 로그, 직원 스크립트)은 `trajectories/W0/vision_check/`에 둔다.
 
 ```
 날짜 / 프레임워크·버전 / 설정(최대 턴, 로깅 옵션 이름) / 게이트웨이 URL(키 제외) / 모델 ID
@@ -66,5 +62,5 @@ smolagents images 인자 타입, agent-base Observation.images 전달 형식(해
 ## 실패했을 때
 
 - 의존 구현(해당 프레임워크의 W2 실행기, 사진 보기 도구)을 보류하고 관측 결과를 사용자에게 보고한다.
-- 전달 실패면 다른 전달 경로(도구 반환 형식 변경, 메시지에 직접 첨부 등)를 시험할 후보로 제시하되, 사진 보기 설계 변경은 사용자와 합의한 뒤 design에 반영한다.
+- 전달 실패면 공식 설정(예: 비전 능력 override)이나 다른 공식 전달 경로를 후보로 제시한다. 프레임워크 소스는 고치지 않는다. 이미지 전달 설계를 바꾸려면 사용자와 합의한 뒤 design에 반영한다.
 - 모델 미지원이면 다른 모델로 바꾸지 않는다. 대체 여부는 사용자 결정이다.
