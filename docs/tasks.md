@@ -20,7 +20,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 | W3 실험·평가 도구 | `preocragent/run/experiment.py`·`preocragent/run/metrics.py`·`preocragent/run/evaluate.py`·`preocragent/environment/`, `config/experiments/`, `tests/test_experiment.py`·`tests/test_metrics.py` | 설정·기록 API 후 구조·시험 작성. 본 실행은 W1·W2 통합·사용자 선택·검증 고정 후 | 공통 200장 ID·실행 행렬, 식별자별 기록, report·failures·rq2·paired 검정과 통합 결과 |
 | W4 비교군 보완 | `preocragent/baselines/`(AgenticIR 재구현 파일 경로는 미정, 구현 시 확정), `preocragent/run/run_baseline.py`, `config/baselines/`, `tests/test_baselines.py` | 선택 엔진과 train 검증 입력. W1 공통 도구는 읽기만 | Tesseract Bui 학습 제외 기록, DocRes 실제 추론, AgenticIR 재구현·train 점검, 같은 OCR 설정 확인 |
 | ~~W5 합성 세트~~ (제외: 2026-11-21 사용자 결정) | 새 합성 생성·로딩 모듈·설정·테스트만 배정. 기존 bmod·엔진·지표 수정은 W3와 소유권 이관 후 | 합성 포함 결정·원본 분리·평가 API | 원본별 분할·열화·줄 대응·동일 지표 검증. 실제 산출물·명령은 배정 시 확정 |
-| W6 논문·발표 | 사용자 결정 후 배정한 원고·그림·pptx 경로. docs 수정은 W0에 인계 | 파일럿·원칙 후 초안, 본 실험 후 결과·한계, 투고·발표 조건 후 최종본 | deliverables 요구사항과 수치 대조, 확정 경로의 논문·발표 인계 |
+| W6 논문·발표 | 사용자 결정 후 배정한 원고·그림·pptx 경로와 그 경로를 커밋에서 빼는 `.git/info/exclude` 항목. docs 수정은 W0에 인계 | 파일럿·원칙 후 초안, 본 실험 후 결과·한계, 발표 템플릿 수령 후 발표 최종본 | deliverables 요구사항과 수치 대조, 확정 경로의 논문·발표 인계 |
 
 ### 검증 명령과 기록
 
@@ -152,13 +152,13 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W3: 사용자 선택과 비전 검증을 마친 여러 LLM마다 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고, OpenHands·smolagents ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행하며(2026-11-22 사용자 결정), 비에이전트·고정 설정 AgenticIR 결과는 공통 사용하고 모델 ID·설정을 기록한다. (근거: ExperimentMultipleLlms)
 - [ ] W3: OpenHands·smolagents 각각 ACI 유무만 다른 짝 비교를 수행하고 정확도·제출 완료율·효율과 프레임워크 간 설정 차이를 보고하며 추가 범용 에이전트는 포함하지 않는다. (근거: ExperimentAgentComparison)
 - [ ] W3: 본 실험 전에 train 검증 분할에서 ACI 없는 agent-base 에이전트의 실패 유형을 관찰·분류하고 ACI 설계 가설의 관찰 근거를 기록한다. (근거: ExperimentPilotFailureObservation)
-- [ ] W3: train 파일럿 실측으로 기본 구성(ablation 제외)의 조건·모델별 사진당 토큰·시간과 200장 본 실험 총비용을 추정해 W0에 인계하며, ablation 비용은 ablation 단계에서 따로 추정한다(2026-11-22 사용자 결정). (근거: ExperimentBudgetEstimate)
+- [ ] W3: train 파일럿 실측으로 기본 구성(ablation 제외)의 조건·모델별 사진당 토큰·시간·모델 호출 수와 200장 본 실험 총량을 추정하고, 로컬 모델은 GPU 점유 시간, API 모델은 단가 기준일을 붙인 금액으로 나눠 W0에 인계하며, ablation 비용은 ablation 단계에서 따로 추정한다(2026-11-22 사용자 결정). (근거: ExperimentBudgetEstimate)
 - [ ] W3: 사진·줄 단위와 턴·캐시 토큰·시간·최종 채점 OCR 비용의 집계 범위를 확정하고 OCR 및 VLM 호출 수·제출 완료율과 함께 보고한다. (근거: ExperimentCostReport)
 - [ ] W3: 무처리보다 악화된 사례를 필터·판단 신호 이력으로 분석하고, 선택 사례에 연구자가 사진을 보고 판단한 열화 특성을 정성 관찰로 붙인다(열화 유형별 집계 수치는 내지 않음, 2026-11-23 사용자 결정). (근거: ExperimentFailureAnalysis)
 - [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
 
 - [ ] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
-- [ ] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. (근거: ExperimentAnalysisMigration)
+- [ ] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. 기존 `spearman`은 동점에 다른 순위를 줘서 동점만 있는 신호도 상관 1.0이 되므로 평균 순위로 고치고 동점 테스트를 추가하며, 보고서의 `(subset)` = preliminary 문구는 200장 본 실험에 붙지 않게 고친다. (근거: ExperimentAnalysisMigration)
 - [ ] W3: 실험 단위 테스트를 실행·보완하여 공통 사진 ID·실행 간 출력 격리·실패 포함 집계·서로 다른 설정의 재사용 차단을 검증한다. (근거: ExperimentManifestMigration)
 - [ ] W2·W3: W1·W2 통합 후 train 사진으로 agent-base ± OCR-ACI(핵심 경로)를 먼저, 이어서 OpenHands·smolagents ± OCR-ACI를 실제 실행해 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)
 

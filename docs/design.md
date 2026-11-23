@@ -254,7 +254,7 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 
 사진당 에이전트 턴 수, 프롬프트 토큰(캐시 포함), 실행 시간, OCR·VLM 호출 수, 제출 완료율을 보고한다. 사진 그룹당 결정과 줄 단위 OCR 비용을 구분하고, 최종 채점 OCR을 포함한 집계 범위·캐시 토큰 집계·시간 측정 범위는 미정, 구현 시 확정해 모든 조건에 공통 적용한다. 무처리의 에이전트 비용은 발생하지 않는다.
 
-테스트는 B-MOD valid에서 seed 0으로 고른 사진 200장이다(2026-11-20 사용자 결정). 이전 DDI 논문의 OpenHands agent가 과제당 프롬프트 약 38만 토큰을 썼던 점을 고려해, 전체 1,888장 × 조건 × LLM 실행 비용을 줄이기 위해 200장으로 정했다. 주 비교표의 모든 조건·LLM과 ablation은 같은 200장을 쓰고 결과에 `(subset)`과 사진 수·seed를 표시한다. `select_photos`는 seed로 섞은 순서의 앞부분을 잘라 쓰므로, 기존 Oracle의 seed 0 앞 100장은 이 200장에 포함된다. 실행은 조건·모델별 1회로 확정했다(사용자 결정). 같은 사진에 대한 paired 비교를 수행하며 검정 방법은 미정, 구현 시 확정한다. 1회 실행이므로 반복 간 변동성은 평가하지 않는다. 사진 단위 검정이 C6의 코퍼스 CER/WER 계산을 대체하지 않는다.
+테스트는 B-MOD valid에서 seed 0으로 고른 사진 200장이다(2026-11-20 사용자 결정). 이전 DDI 논문의 OpenHands agent가 과제당 프롬프트 약 38만 토큰을 썼던 점을 고려해, 전체 1,888장 × 조건 × LLM 실행 비용을 줄이기 위해 200장으로 정했다. 주 비교표의 모든 조건·LLM과 ablation은 같은 200장을 쓰고 결과에 사진 수·seed(200장, seed 0)를 표시한다. 이 200장이 본 실험이며 예비 결과로 표시하지 않는다. 예비 결과 표시는 easy 255줄처럼 본 실험 전의 작은 실행에만 쓴다. `select_photos`는 seed로 섞은 순서의 앞부분을 잘라 쓰므로, 기존 Oracle의 seed 0 앞 100장은 이 200장에 포함된다. 실행은 조건·모델별 1회로 확정했다(사용자 결정). 같은 사진에 대한 paired 비교를 수행하며 검정 방법은 미정, 구현 시 확정한다. 1회 실행이므로 반복 간 변동성은 평가하지 않는다. 사진 단위 검정이 C6의 코퍼스 CER/WER 계산을 대체하지 않는다.
 
 ### 현재 실행·분석 도구와의 경계
 
@@ -481,14 +481,14 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 
 ### 실행 기록
 
-사진마다 `<photo_dir>/record.json` 하나와 채점 결과 `<photo_dir>/lines.jsonl`(1절 `lines.jsonl`과 같은 필드)을 쓴다.
+사진마다 `<photo_dir>/record.json` 하나와 채점 결과 `<photo_dir>/lines.jsonl`(1절 `lines.jsonl`과 같은 필드)을 쓴다. + OCR-ACI 행은 실패 분석용으로 `<photo_dir>/attempts.jsonl`도 쓴다. 한 줄에 시도 하나이며 필드는 `attempt`, `plan`, `status`, `error`, `score`, `signals`, `lines`(줄별 `line_id`·`text`·`confidence`)다. ACI 서버가 세션 동안 모아 종료 때 실행기에 넘긴다. ACI 없는 행은 내부 시도를 알 수 없으므로 이 파일이 없다. RQ2는 이 파일을 쓰지 않고, 고정 후보 계획으로 따로 수집한다(6절).
 
 ```json
 {"key": {"condition": "agentbase_aci", "model": "qwen3.8:27b", "engine": "easyocr",
          "config_hash": "3f9a1c0b7e2d", "rep": 0, "photo_id": "6e0c…505"},
  "split": "valid", "line_ids": ["…l0001.jpg"], "date": "2026-11-25T14:03:11+09:00",
  "framework": "agent-base", "framework_version": "51e5bad", "model_endpoint": "local",
- "engine_settings": {"lang": "en", "gpu": true}, "status": "submitted", "attempts": 1,
+ "engine_settings": {"lang": "en", "gpu": true}, "status": "submitted", "run_attempts": 1,
  "submission": {"kind": "plan", "plan": "bg_normalize:2", "n_lines_submitted": 9},
  "turns": 7, "tokens": {"prompt": 18234, "completion": 1022, "cached_prompt": null},
  "wall_time_s": 84.2, "llm_calls": 7, "ocr_calls": {"search": 27, "grade": 9},
@@ -497,6 +497,7 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 ```
 
 - `tokens`는 프레임워크가 알려 준 모델 사용량의 합이다. 캐시 토큰을 알려 주지 않으면 `null`이다. 집계 범위 세부는 6절을 따른다.
+- `run_attempts`는 같은 키로 실행한 횟수다(처음 1, 오류 재시도마다 +1).
 - `llm_calls`는 실제 모델 요청 수(지각·계획 모듈 호출 포함)다. `aci`는 ACI 없는 행에서 `null`이다.
 - `framework_version`은 agent-base 커밋 SHA, openhands-sdk·smolagents 패키지 버전이다.
 
@@ -504,9 +505,10 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 
 - 공통 사진 목록은 `config/experiments/valid200_seed0.txt`이다. 한 줄에 photo_id 하나이며 `select_photos(load_split('data/b-mod', 'valid'), max_photos=200, seed=0)`의 사진 순서를 따른다. W3가 만들고 커밋한다.
 - 출력 경로(`<photo_dir>`)는 `trajectories/W3/runs/<condition>/<model_slug>/<engine>/r<rep>/<photo_id>/`이다. `condition`은 `agentbase`, `agentbase_aci`, `openhands`, `openhands_aci`, `smolagents`, `smolagents_aci`이고, ablation 조건 이름은 ablation 단계에서 더한다. `model_slug`는 모델 ID의 `/`·`:`를 `-`로 바꾼 값이다.
-- `config_hash`는 정렬한 JSON `{과제문 버전, 지침 버전(ACI 행), 프레임워크 설정 파일 내용, ACI 설정 파일 내용(ACI 행), 판단 신호 설정 파일 md5, 엔진 설정, 모델 ID, temperature}`의 sha256 앞 12자다.
-- 재개 키는 `key`의 여섯 값이다. 같은 경로에 `record.json`이 있고 키가 모두 같으며 `status`가 `error`가 아니면 건너뛴다. 경로는 같은데 `config_hash`가 다르면 덮어쓰지 않고 실행을 거부한다. 설정이 바뀌면 `rep`나 출력 루트를 새로 정해 다시 돌린다.
-- 집계(W3)는 `record.json`과 `lines.jsonl`만 읽는다. 목록의 사진에 기록이 없으면 그 사진의 모든 줄을 누락으로 센다.
+- `config_hash`는 정렬한 JSON `{과제문 버전, 지침 버전(ACI 행), 프레임워크 이름·버전(agent-base 커밋 SHA 또는 패키지 버전), 프레임워크 설정 파일 내용, ACI 설정 파일 내용(ACI 행), 판단 신호 설정 파일 md5, 엔진 설정, 모델 ID, temperature}`의 sha256 앞 12자다. 프레임워크 버전이 바뀌면 해시가 달라져 이전 결과를 재사용하지 않는다.
+- 재개 키는 `key`의 여섯 값이다. 같은 경로에 키가 모두 같은 `record.json`이 있을 때, `status`가 `error`가 아니고 `lines.jsonl`도 있으면 완료로 보고 건너뛴다. `status`가 `error`이면 `run_attempts`(같은 키의 실행 횟수)가 3 미만일 때만 다시 실행하고, 3이면 최종 오류로 두고 건너뛴다. `lines.jsonl`이 없는 비오류 기록은 채점만 다시 한다(제출물이 남아 있으면 에이전트를 다시 돌리지 않는다). 경로는 같은데 `config_hash`가 다르면 덮어쓰지 않고 실행을 거부한다. 설정이 바뀌면 `rep`나 출력 루트를 새로 정해 다시 돌린다.
+- 집계(W3)의 기준 줄 목록은 `load_split('data/b-mod', 'valid')`에서 공통 목록 사진의 모든 줄(`line_id`·난이도·정답)이다. 평가 쪽 코드이므로 정답을 읽어도 된다(C4는 에이전트 실행 환경을 제한한다). 예측은 각 사진의 `lines.jsonl`에서 읽고, 기록이 없는 사진과 빠진 줄은 `score_corpus`에 빈 예측으로 넘겨 누락으로 센다. 제출 완료율 분모는 공통 목록의 사진 수다.
+- 비교군(W4)은 같은 공통 목록으로 `run_baseline`을 실행해 `trajectories/W4/runs/<method>/<engine>/`에 기존 형식(`lines.jsonl`·`metrics.json`·`predictions.txt`)으로 쓴다. `method`는 `none`, `fixed`, `bui`, `docres`, `agenticir`, `oracle`이다. W3는 이 경로를 같은 이름의 조건으로 읽고 모델 칸은 `−`(AgenticIR은 원 논문 설정)로 둔다. 무처리(`none`)는 실패 분석의 기준이고, `oracle`은 주 비교표가 아니라 별도 상한으로 보고한다.
 
 ### 실행 환경 (2026-11-22 리더 결정)
 
