@@ -26,7 +26,7 @@ description: "PreOCR-agent의 남은 구현(W1 OCR-ACI 도구, W2 OpenHands·smo
 | baseline | baseline-dev | W4 | ocr-workstream-protocol | opus |
 | qa | ocr-qa | 검증 | ocr-qa-check | opus |
 
-모델 지정이 적용되려면 프로젝트 `.claude/settings.json`의 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=0`이 세션 시작 때 읽혀야 한다. 첫 실행에서 에이전트의 실제 모델을 확인하고, Haiku로 돌고 있으면 멈추고 사용자에게 알린다.
+이 프로젝트의 하네스 에이전트는 opus로 돌린다(2026-11-23 사용자 결정). 전역 설정의 Haiku 고정보다 우선한다. 모델 지정이 적용되려면 프로젝트 `.claude/settings.json`의 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=0`이 세션 시작 때 읽혀야 한다. 첫 실행에서 에이전트의 실제 모델을 확인하고, Haiku로 돌고 있으면 멈추고 사용자에게 알린다.
 
 ## 0단계: 기존 작업 확인
 

@@ -22,3 +22,4 @@
 | 2026-11-23 | 착수 전 마지막 Codex 검증 반영: 상대 묶음 완료 시 미검증 경계 재검증, 통합 점검에 미제출·한도 초과 실행 포함, QA 재실행 출력은 /tmp로, W3에 로컬 주 모델 선정 파일럿 배정, W4 커밋 SHA는 리더가 기록, 비전 실패 보류를 모델·경로 단위로, 프록시의 잘린 응답·URL 오류 처리 | ocr-qa, ocr-qa-check, ocr-orchestrator, baseline-dev, experiment-dev, ocr-vision-check(scripts) | 병렬 구현 중 교착·증거 덮어쓰기 방지 |
 | 2026-11-23 | docs·하네스 검증과 수정 방식 추가: 같은 개념 전체 grep 수정, 처음부터 전체 범위, 확인 목록 병렬 분할, 지적 3분류, 작업 전체 라운드 상한 | ocr-orchestrator | 검증이 4라운드 넘게 부분적으로 나왔다는 사용자 피드백 |
 | 2026-11-23 | docs·하네스 검증 루프 스킬 추가(전체 5샤드 병렬 → 구현 차단 수정 → 수정분 재검증 1회 → 멈춤), design 9절 공통 API 확정 | ocr-docs-loop(신규), ocr-orchestrator | "한 번 지시로 루프 엔지니어링" 요청 |
+| 2026-11-23 | 하네스 에이전트(W1~W4·QA)를 opus로 돌리기로 확정(전역 Haiku 고정의 프로젝트 예외, `.claude/settings.json` FORCE=0 유지) | ocr-orchestrator | 사용자 결정 |
