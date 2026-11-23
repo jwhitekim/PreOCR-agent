@@ -45,7 +45,7 @@
 | q01 실행에서 테스트 라벨 조회 | 에이전트 컨테이너에서 정답·전사 목록 파일을 격리 |
 | 결과를 본 뒤 추출기·지침 확정 | CER은 결정적으로 계산하고 지침·프롬프트는 train 검증 분할에서만 확정 |
 
-[contract.md C1](contract.md#c1-연구-질문)의 질문은 유지한다. 추가 질문은 “같은 LLM·같은 범용 에이전트에 OCR-ACI를 붙이면 CER/WER이 개선되는가, 여러 에이전트에서 반복되는가, 어떤 구성요소가 기여하는가”이다. 이 질문은 이 제안서와 [experiments spec](specs/experiments/spec.md)에서 관리하며 contract는 수정하지 않는다. OpenHands와 smolagents의 짝 비교는 필수이며, 추가 범용 에이전트는 두지 않는다(2026-11-21 사용자 결정). B-MOD에서는 CER/WER 지표만 참고하고 평가 계산은 [contract.md C6](contract.md#c6-정확도-평가)을 따른다.
+[contract.md C1](contract.md#c1-연구-질문)의 질문은 유지한다. 추가 질문은 “같은 LLM·같은 범용 에이전트에 OCR-ACI를 붙이면 CER/WER이 개선되는가, 여러 에이전트에서 반복되는가, 어떤 구성요소가 기여하는가”이다. 이 질문은 이 제안서와 [experiments spec](specs/experiments/spec.md)에서 관리하며 contract는 수정하지 않는다. OpenHands와 smolagents의 짝 비교는 같은 ACI의 일반화 확인이며 일정상 축소 후보이다(2026-11-22 사용자 결정). 추가 범용 에이전트는 두지 않는다(2026-11-21 사용자 결정). B-MOD에서는 CER/WER 지표만 참고하고 평가 계산은 [contract.md C6](contract.md#c6-정확도-평가)을 따른다.
 
 ## 논문 구성과 이전 논문 대비 개선
 

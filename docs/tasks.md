@@ -35,7 +35,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 기존 테스트만으로 OpenHands·smolagents·실제 비전·DocRes 및 AgenticIR 추론을 검증했다고 하지 않는다. W2는 실제 이미지 전달·정답 접근 차단·제출·미제출/한도 초과를 점검하고 W3는 실패 포함 지표·재개·paired 집계를 확인한다. DocRes의 최소 경로 점검 예시는 `.venv/bin/python -m preocragent baseline run --method docres --split train --engine easyocr --max-photos 1 --seed 0 --out trajectories/W4/docres_smoke_easyocr`이다. 선택한 엔진별로 수행하며 1장 점검을 본 실험이나 보정 규모로 사용하지 않는다.
 
-실행 기록은 후보 `trajectories/<W번호>/` 아래에 명령·설정·입력 ID·성공/실패·산출물 경로를 남기고 W0에 인계한다. W3 결과 경로는 조건·모델·엔진·반복별로 분리한다. 실제 경로·명령은 API 인계 때 확정하고 W5·W6의 경로는 해당 결정 후 기록한다. 완료는 해당 단위 검증·실제 실행 검증·산출물 존재와 요구사항 충족을 함께 확인한다. 형식 검사는 `bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/`로 수행한다.
+실행 기록은 후보 `trajectories/<W번호>/` 아래에 명령·설정·입력 ID·성공/실패·산출물 경로를 남기고 W0에 인계한다. W3 결과 경로는 조건·모델·엔진·반복별로 분리한다. W1~W4의 실제 경로는 design 9절에 확정했다(2026-11-23). W6의 경로는 작성 시 확정한다. 완료는 해당 단위 검증·실제 실행 검증·산출물 존재와 요구사항 충족을 함께 확인한다. 형식 검사는 `bash ~/.claude/plugins/marketplaces/jwhitekim-tools/skills/spec-docs/scripts/check-spec.sh docs/`로 수행한다.
 
 ### 선행 검증·결정 체크리스트
 
@@ -57,7 +57,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] 자체 루프(agent.py·run_agent.py·기존 agent YAML)를 삭제하기로 한 사용자 결정(2026-11-21)을 기록하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)
 - [x] 투고처를 정하지 않고 최종 보고의 CVPR 형식으로 대체한다는 사용자 결정(2026-11-21)을 기록하고 원고 형식의 적용 기준으로 삼는다. (근거: DeliverablePaperStructure)
 - [ ] 발표 템플릿을 사용자에게 받아 적용한다. 발표 2026-12-01·19장 이내는 사용자 결정(2026-11-21)으로 기록했다. (근거: DeliverablePresentationDeck)
-- [x] 논문·발표 파일을 저장소 안에 두고 .git/info/exclude로 커밋에서 제외하기로 한 사용자 결정(2026-11-21)을 기록하고 배치를 확정한다. (근거: DeliverableArtifactLocation)
+- [x] 논문·발표 파일을 저장소 안에 두고 .git/info/exclude로 커밋에서 제외하기로 한 사용자 결정(2026-11-21)을 기록한다. 실제 경로와 제외 항목은 W6이 작성 시 확정한다. (근거: DeliverableArtifactLocation)
 - [x] OpenHands SDK의 이미지가 실제 모델 요청에 포함되는지 train 몽타주로 검증하고 버전·설정·성공 또는 실패 근거를 기록한다. (근거: AciVisionDeliveryValidation)
 - [x] smolagents 버전·images 인자 타입별 실제 이미지 전달을 train 몽타주로 검증하고 근거를 기록한다. (근거: AciVisionDeliveryValidation)
 - [x] 사용자 선택 모델(로컬 후보 2개·게이트웨이 모델 2개)마다 agent-base·OpenHands·smolagents 세 프레임워크의 비전 전달·응답을 검증하고 실패 시 모델을 임의 교체하지 않고 보고한다. (근거: AciVisionDeliveryValidation)
@@ -104,7 +104,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 - [ ] W2: W0에서 검증한 openhands-sdk 1.63.1을 그대로 쓰고(바꾸면 W0 재검증) 최대 턴·시간 제한을 검증으로 확정하며, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
 - [ ] W1: OCR-ACI 도구 패키지·지침을 agent-base·OpenHands·smolagents에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
-- [ ] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 샌드박스·최대 스텝을 검증으로 고정하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
+- [ ] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 코드 실행기 종류·최대 스텝을 검증으로 고정하고 9절 「격리 실행」을 적용하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
 - [ ] W2: W0에서 확인한 smolagents `run(..., images=[PIL])` 시작 이미지 전달을 실행기에 적용하고 지침 전달 방식을 확정해 OpenHands와의 차이를 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
 - [ ] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
 - [ ] W1: 현재 OCR 텍스트·신뢰도·허용 도구 목록을 JSON 텍스트로 반환하는 사진 보기 도구를 구현·검증한다(이미지 없음). (근거: AciPhotoObservation)
@@ -129,7 +129,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 ## 5. baselines
 
 - [x] 기존 none 경로를 전체 공통 비교 절차의 무처리 기준선으로 편입·검증한다. (근거: BaselineUnprocessed)
-- [x] 5단계 고정 파이프라인의 파라미터를 검증셋 평균 CER로 확정하고 모든 이미지에 동일 적용한다. (근거: BaselineFixedPipeline)
+- [x] 5단계 고정 파이프라인의 파라미터를 train 일부의 코퍼스 CER로 확정하고 모든 이미지에 동일 적용한다. (근거: BaselineFixedPipeline)
 - [x] EasyOCR 범위에서 Bui 등의 CNN 단일 필터 선택을 재구현하고 YAML·가중치 및 공통 OCR 평가 연결을 확인한다. (근거: BaselineBuiSelection)
 - [x] DocRes 코드·가중치·적용 범위를 확정하고 공통 OCR 평가에 연결한다. (근거: BaselineDocResRestoration)
 - [x] Oracle 부분집합·후보 범위·최상 선택 기준을 확정하고 정답 사용을 Oracle 평가에 격리한다. (근거: BaselineOracleBound)
@@ -137,11 +137,11 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 - [ ] ~~W4: Tesseract 평가 포함 결정 시 train 검증 데이터로 Bui를 학습하고 bui_tesseract.yaml·.pt와 학습 기록을 저장·로딩 확인한다. 제외 결정이면 미실행 사유를 기록한다.~~ (제외: 2026-11-21 사용자 결정) (근거: BaselineBuiSelection)
 - [ ] W4: 비교군 단위 테스트를 실제 실행하고 엔진별 설정·호출 수·정답 격리 경로를 확인한다. (근거: BaselineOcrParity)
-- [ ] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분한다. (근거: BaselineDocResRestoration)
+- [ ] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분하며, DocRes 코드 커밋(`.tools/DocRes`의 HEAD)과 가중치 경로를 `metrics.json`의 `meta`에 기록한다. (근거: BaselineDocResRestoration)
 
 - [ ] W4: AgenticIR 원 논문·부록(`references/agenticir_*.pdf`, 커밋 제외)에서 사용 LLM·VLM, 도구 목록과 가중치, 탐색·반성·rollback 알고리즘, 하이퍼파라미터를 쪽·절과 함께 설정 대응표로 정리하고 논문에 없는 세부는 "논문 미기재, 구현 선택"으로 표시한다. (근거: BaselineAgenticIr)
 - [ ] W4: 설정 대응표를 바탕으로 최소 재구현을 만들어 train 사진 몇 장에서 도구 실행·DepictQA 평가의 줄 이미지 적용 가능성을 점검하고, 실패 지점·필요한 입력 변환과 함께 리더에게 보고해 확인받는다. (근거: BaselineAgenticIr)
-- [ ] W4: 리더 확인 후 공개 코드 없이 논문 설명에 따라 AgenticIR 재구현을 완성하고 원 논문 설정으로 줄 이미지 입력 방식을 train에서 확정해 복원→공통 OCR·줄 대응·정답 격리를 점검하며 재구현 코드 커밋·모델·가중치·설정을 기록한다. (근거: BaselineAgenticIr)
+- [ ] W4: 리더 확인 후 공개 코드 없이 논문 설명에 따라 AgenticIR 재구현을 완성하고 원 논문 설정으로 줄 이미지 입력 방식을 train에서 확정해 복원→공통 OCR·줄 대응·정답 격리를 점검하며 재구현 코드 커밋·모델·가중치·설정을 기록한다. `run_baseline`에 `--method agenticir`를 추가해 9절의 비교군 경로·형식으로 낸다. 재구현 코드의 커밋 SHA는 리더가 커밋한 뒤 기록하며, W4의 완료 판정은 나머지 조건으로 한다. (근거: BaselineAgenticIr)
 
 ## 6. experiments
 
