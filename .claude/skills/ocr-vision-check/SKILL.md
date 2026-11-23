@@ -5,7 +5,7 @@ description: "PreOCR-agent W0 선행 검증. agent-base(Observation.images → g
 
 # 이미지 전달 검증 (W0)
 
-2026-11-22 결정으로 원본 줄 몽타주는 실행기가 과제 시작 메시지에 한 번 첨부하고, 도구 피드백은 JSON 텍스트로만 준다. 따라서 검증의 핵심은 **첫 메시지 첨부 경로**다. W0 결과는 design 9절에 기록되어 있으며(세 프레임워크 모두 첫 메시지 첨부 성공), 이 스킬은 프레임워크·모델·버전이 바뀔 때 다시 확인하는 데 쓴다.
+2026-11-22 결정으로 원본 줄 몽타주는 실행기가 과제 시작 메시지에 한 번 첨부하고, 도구 피드백은 JSON 텍스트로만 준다. 따라서 검증의 핵심은 **첫 메시지 첨부 경로**다. W0 결과는 design 9절에 기록되어 있으며(세 프레임워크 모두 첫 메시지 첨부 성공), 이 스킬은 프레임워크·모델·버전이나 이미지 전달 설정(예: OpenHands `capability_overrides`)이 바뀔 때 다시 확인하는 데 쓴다. W0 기록은 첫 첨부가 모델 요청에 들어가는 것만 보여 준다. 과제당 한 번만 첨부하는지는 W2 실행기 구현에서 검증한다.
 
 "에이전트가 이미지에 대해 그럴듯하게 답했다"는 근거가 아니다. 모델은 파일 이름이나 OCR 텍스트만 보고도 추측할 수 있다. 그래서 **요청 원문에 이미지 항목이 있는지**와 **이미지에만 있는 정보를 모델이 맞히는지**를 함께 본다.
 
@@ -19,10 +19,10 @@ description: "PreOCR-agent W0 선행 검증. agent-base(Observation.images → g
 ## 준비 (리더)
 
 1. 모델 목록을 `docs/design.md` 7절에서 확인한다. 없으면 멈추고 사용자에게 묻는다. 모델을 임의로 고르지 않는다.
-2. train에서 사진 1장(`select_photos(seed=0, max_photos=1)`)을 골라 줄 몽타주 PNG를 만들고, 맨 위에 무작위 4자리 숫자를 크게 그려 넣는다. 숫자는 `input.json`에만 두고 프롬프트·파일 이름·도구 출력에 넣지 않는다. 리더가 만든 값이므로 C4와 충돌하지 않는다.
-3. 요청 원문은 기록 프록시로 남긴다: `scripts/log_proxy.py`. 직원마다 포트와 로그 파일을 따로 준다. 프록시는 `/local/v1`을 로컬 ollama(`127.0.0.1:11434`)로, `/gw/v1`을 `.env`의 게이트웨이로 보내고 키는 프록시가 붙인다. 그래서 직원은 키를 볼 필요가 없고 로그에도 키가 남지 않는다. 쓰기 전에 두 경로로 짧은 요청을 한 번씩 보내 동작을 확인한다.
+2. train에서 사진 1장(`select_photos(load_split('data/b-mod', 'train'), max_photos=1, seed=0)`, `preocragent.environment.bmod`)을 골라 줄 몽타주 PNG를 만들고, 맨 위에 무작위 4자리 숫자를 크게 그려 넣는다. 숫자는 `input.json`에만 두고 프롬프트·파일 이름·도구 출력에 넣지 않는다. 리더가 만든 값이므로 C4와 충돌하지 않는다.
+3. 요청 원문은 기록 프록시로 남긴다: `scripts/log_proxy.py`. 직원마다 포트와 로그 파일을 따로 준다. 프록시는 `/local/v1`을 로컬 ollama(`127.0.0.1:11434`)로, `/gw/v1`을 `.env`의 게이트웨이로 보내고 키는 프록시가 붙인다. 그래서 직원은 키를 볼 필요가 없다. 프록시는 기록에서 인증 헤더를 빼고 게이트웨이 키 문자열을 가리며, 리디렉션은 따라가지 않는다. 연결 실패는 status 502로 기록한다. 스트리밍 응답은 끝까지 받아 한 번에 전달하므로 응답 시간 측정에는 쓰지 않는다. 쓰기 전에 두 경로로 짧은 요청을 한 번씩 보내 동작을 확인한다.
 4. BRIEF에 입력, 질문(`Reply with only the number written in red at the top of the image.`), 모델 표, 돌려줄 원문 형식, 멈출 조건을 적는다. 로컬 모델은 thinking을 끄고(`reasoning_effort: "none"`) temperature 0, 최대 턴 3으로 둔다.
-5. 프레임워크는 별도 venv에 설치한다(`.tools/venvs/`). 본 환경 `.venv`를 건드리지 않기 위해서다.
+5. 실행 환경은 design 9절 「실행 환경」을 따른다. agent-base는 본 환경 `.venv`, OpenHands·smolagents는 `.tools/venvs/oh`·`.tools/venvs/smol`의 인터프리터로 실행한다. 설치가 필요하면 W0가 직접 바꾸지 않고 W2(환경 관리 담당)에 요청한다.
 
 ## 프레임워크별 확인할 경로
 
@@ -32,9 +32,9 @@ description: "PreOCR-agent W0 선행 검증. agent-base(Observation.images → g
 | --- | --- | --- |
 | agent-base | 환경의 `Observation.images` → 지각 모듈 `generate(images=...)`. LLM은 `agent_base.llm.OpenAICompatLLM` | 성공. 계획 모듈은 이미지를 받지 않고 지각 요약만 받는다 |
 | smolagents | `agent.run(task, images=[PIL.Image])` | 성공. 도구가 반환한 이미지는 요청에 들어가지 않는다 |
-| OpenHands SDK | 사용자 `Message`의 `ImageContent` | 로컬 모델은 `capability_overrides={"supports_vision": True}`가 있어야 성공 |
+| OpenHands SDK | 사용자 `Message`의 `ImageContent` | 로컬 모델은 `capability_overrides={"supports_vision": True}`가 있어야 성공. thinking을 끄려면 `supports_reasoning_effort`·`supports_sampling_params` override도 필요하다(design 9절) |
 
-프레임워크는 모델 메타데이터로 비전 지원을 스스로 판정해 이미지를 조용히 버리거나, 요청을 보내기 전에 고정 문구로 끝낼 수 있다. 그래서 "답이 왔다"가 아니라 **프록시 로그에 이미지 항목이 있는지**로만 판정한다. Responses API(`/responses`)는 이미지가 `input_image`로 실리므로 프록시의 `images` 필드에 잡히지 않는다. 이 경우 요청 본문을 직접 확인한다.
+프레임워크는 모델 메타데이터로 비전 지원을 스스로 판정해 이미지를 조용히 버리거나, 요청을 보내기 전에 고정 문구로 끝낼 수 있다. 그래서 "답이 왔다"만으로는 판정하지 않는다. **전달** 여부는 프록시 로그에 이미지 항목이 있는지로 보고, **성공**은 아래 표처럼 이미지 항목과 확인 신호 정답을 함께 요구한다. 프록시의 `images` 필드는 Chat Completions의 `image_url`과 Responses API(`/responses`)의 `input_image`를 모두 센다.
 
 ## 판정
 
@@ -44,7 +44,8 @@ description: "PreOCR-agent W0 선행 검증. agent-base(Observation.images → g
 | --- | --- |
 | 성공 | 요청 원문에 이미지 항목이 있고, 모델이 확인 신호를 정확히 답했다 |
 | 전달 실패 | 요청 원문에 이미지 항목이 없다 |
-| 모델 미지원 | 이미지 항목은 있는데 게이트웨이 오류가 나거나 모델이 확인 신호를 답하지 못한다. 2회 시도해도 같으면 확정한다 |
+| 모델 미지원 | 이미지 항목이 있고 정상 응답(HTTP 200)이 왔는데 모델이 확인 신호를 답하지 못하거나, 게이트웨이가 이미지 입력 미지원을 명시한 오류를 낸다. 2회 시도해도 같으면 확정한다 |
+| 호출 오류 | 인증(401·403)·한도·연결 실패(프록시 502)·서버 오류처럼 비전과 무관한 오류다. 모델 미지원으로 올리지 않고 원인을 고친 뒤 다시 시험한다 |
 | 미확인 | 요청 원문을 확보하지 못했다. 모델이 신호를 맞혔더라도 성공으로 올리지 않는다 |
 
 ## 기록
@@ -61,6 +62,6 @@ smolagents images 인자 타입, agent-base Observation.images 전달 형식(해
 
 ## 실패했을 때
 
-- 의존 구현(해당 프레임워크의 W2 실행기, 사진 보기 도구)을 보류하고 관측 결과를 사용자에게 보고한다.
+- 해당 프레임워크의 W2 실행기 중 첫 메시지 첨부에 의존하는 작업을 보류하고 관측 결과를 사용자에게 보고한다. W1 사진 보기 도구는 이미지 없이 JSON을 반환하므로(design 9절) 보류하지 않는다. 보류 범위는 ocr-orchestrator 1단계 3번과 같다.
 - 전달 실패면 공식 설정(예: 비전 능력 override)이나 다른 공식 전달 경로를 후보로 제시한다. 프레임워크 소스는 고치지 않는다. 이미지 전달 설계를 바꾸려면 사용자와 합의한 뒤 design에 반영한다.
 - 모델 미지원이면 다른 모델로 바꾸지 않는다. 대체 여부는 사용자 결정이다.
