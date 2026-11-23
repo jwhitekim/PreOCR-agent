@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 
@@ -5,94 +6,540 @@ import pytest
 import yaml
 
 from preocragent.agent import signals as sig
-from preocragent.agent.agent import AgentConfig
+from preocragent.environment import bmod
 from preocragent.run import experiment as ex
 
-from test_agent import CONFIG, lines, make_agent, plan  # noqa: E402
+REPO = Path(__file__).resolve().parents[1]
+
+# photo -> [(line suffix, difficulty, gt)]
+PHOTOS = {
+    "pa": [("l0000", "easy", "abcd"), ("l0001", "easy", "ef gh")],
+    "pb": [("l0000", "medium", "ijkl"), ("l0001", "hard", "mn")],
+    "pc": [("l0000", "easy", "opq rs")],
+    "pd": [("l0000", "hard", "tuvw")],
+}
+ENGINE = {"engine": "easyocr", "version": "1.7.2", "lang": "en", "gpu": True, "detector": None,
+          "recognizer": "english_g2"}
 
 
-def write_root(root: Path, n_photos=4):
-    for s in ("train", "valid", "test"):
-        for d in ("easy", "medium", "hard"):
-            rows = [f"p{i}.jpg_rec_l0000.jpg text" for i in range(n_photos)] if (s, d) == ("valid", "easy") else []
-            (root / f"{s}.{d}").write_text("\n".join(rows))
+def lid(p, s):
+    return f"{p}.jpg_rec_{s}.jpg"
 
 
-def write_run(out: Path, cer: float, n_photos: int, settings=None, gt=False, ocr=10, vlm=0):
-    out.mkdir(parents=True, exist_ok=True)
-    agg = {"cer": cer, "wer": cer * 2, "n_lines": n_photos, "n_missing": 0}
-    meta = {"n_photos": n_photos, "split": "valid", "ocr_calls": ocr * n_photos, "vlm_calls": vlm * n_photos,
-            "seconds": 2.0 * n_photos, "engine_settings": settings or {"psm": 7}, "uses_ground_truth": gt}
-    (out / "metrics.json").write_text(json.dumps({"easy": agg, "all": agg, "meta": meta}))
+def write_root(root: Path):
+    rows = {(s, d): [] for s in bmod.SPLITS for d in bmod.DIFFICULTIES}
+    for p, lines in PHOTOS.items():
+        for s, d, gt in lines:
+            rows[("valid", d)].append(f"{lid(p, s)} {gt}")
+    for (s, d), r in rows.items():
+        (root / f"{s}.{d}").write_text("\n".join(r))
+
+
+def versions(fw):
+    return {"agent-base": "51e5bad", "openhands": "1.63.1", "smolagents": "1.26.0"}[fw]
+
+
+def engine_settings(name):
+    return dict(ENGINE)
 
 
 @pytest.fixture
-def manifest(tmp_path):
+def setup(tmp_path):
     root = tmp_path / "bmod"
     root.mkdir()
     write_root(root)
-    m = {"split": "valid", "max_photos": None, "seed": 0, "engines": ["fake"], "root": str(root),
-         "out": str(tmp_path / "exp"),
-         "runs": [{"name": "none", "kind": "baseline", "method": "none"},
-                  {"name": "agent", "kind": "agent", "config": "c.yaml"},
-                  {"name": "agent_no_reflection", "kind": "agent", "config": "c.yaml", "ablation": True},
-                  {"name": "oracle", "kind": "baseline", "method": "oracle", "max_photos": 2}]}
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    for name, text in {"task_v1.md": "task", "instructions_v1.md": "inst", "aci.yaml": "budget: 6\n",
+                       "judgment.yaml": "score: {}\n", "agent-base.yaml": "temperature: 0.0\nmax_turns: 20\n",
+                       "openhands.yaml": "temperature: 0.0\n", "smolagents.yaml": "temperature: 0.0\n"}.items():
+        (cfg / name).write_text(text)
+    photos = tmp_path / "photos.txt"
+    ex.write_photo_list(photos, ex.select_photo_ids(root, "valid", 4, 0))
+    m = {"split": "valid", "root": str(root), "photos": str(photos), "photo_selection": {"max_photos": 4, "seed": 0},
+         "engine": "easyocr", "reps": [0], "out": str(tmp_path / "runs"), "report_out": str(tmp_path / "report"),
+         "judgment": str(cfg / "judgment.yaml"), "task": str(cfg / "task_v1.md"),
+         "aci": {"instructions": str(cfg / "instructions_v1.md"), "config": str(cfg / "aci.yaml")},
+         "frameworks": {fw: {"config": str(cfg / f"{fw}.yaml")} for fw in ex.FRAMEWORKS},
+         "models": {"main": {"id": "qwen3.8:27b", "endpoint": "local"},
+                    "extra": [{"id": "gpt-5-nano", "endpoint": "gateway"}]},
+         "conditions": [{"name": "agentbase", "framework": "agent-base", "aci": False, "models": ["main", "extra"]},
+                        {"name": "agentbase_aci", "framework": "agent-base", "aci": True, "models": ["main", "extra"]},
+                        {"name": "openhands", "framework": "openhands", "aci": False, "models": ["main"]}],
+         "baselines": {"out": str(tmp_path / "w4"), "methods": ["none", "fixed"], "upper_bound": ["oracle"]},
+         "reference": "none", "comparisons": [["agentbase_aci", "agentbase"]],
+         "ablations": {"run": False, "base": "agentbase_aci",
+                       "variants": [{"label": "C-feedback", "name": None, "components": {"feedback": False}}]}}
     path = tmp_path / "m.yaml"
     path.write_text(yaml.safe_dump(m))
-    return path, m
+    return path, ex.load_manifest(path)
 
 
-def test_report_separates_sections_and_flags_subsets(manifest):
-    path, m = manifest
-    write_run(ex.run_dir(m, "fake", "none"), 0.30, 4)
-    write_run(ex.run_dir(m, "fake", "agent"), 0.25, 4, vlm=3)
-    write_run(ex.run_dir(m, "fake", "agent_no_reflection"), 0.28, 4, vlm=1)
-    write_run(ex.run_dir(m, "fake", "oracle"), 0.10, 2, gt=True, ocr=400)
-    rows = ex.collect(ex.load_manifest(path))
-    by = {r["run"]: r for r in rows}
-    assert by["oracle"]["upper_bound"] and by["oracle"]["subset"] and not by["agent"]["subset"]
-    assert by["agent"]["vlm_per_photo"] == 3 and by["oracle"]["ocr_per_photo"] == 400
-    text = ex.render_report(rows)
-    rq1 = text.split("### Ablations")[0]
-    assert "| agent |" in rq1 and "oracle" not in rq1 and "agent_no_reflection" not in rq1
-    assert "oracle (subset)" in text.split("Upper bound")[1] and "preliminary" in text
-    assert "Warning" not in text
+def refs_of(m):
+    return ex.reference_lines(m["root"], m["split"], ex.read_photo_list(m["photos"]))
 
 
-def test_report_warns_when_ocr_settings_differ(manifest):
-    path, m = manifest
-    write_run(ex.run_dir(m, "fake", "none"), 0.3, 4, settings={"psm": 7})
-    write_run(ex.run_dir(m, "fake", "agent"), 0.2, 4, settings={"psm": 6})
-    assert "different OCR settings" in ex.render_report(ex.collect(ex.load_manifest(path)))
+def cell(m, condition="agentbase_aci", model="qwen3.8:27b", rep=0):
+    return next(c for c in ex.expand_cells({**m, "reps": [rep]}) if c.condition == condition and c.model_id == model)
 
 
-def test_run_skips_finished_and_records_failures(manifest, monkeypatch, capsys):
-    path, m = manifest
-    write_run(ex.run_dir(m, "fake", "none"), 0.3, 4)
-    from preocragent.run import run_agent, run_baseline
-    called = []
-    monkeypatch.setattr(run_baseline, "cmd_run", lambda ns: called.append(("baseline", ns.method, ns.max_photos)))
+class FakeRunner:
+    """Writes design-9 style record.json / lines.jsonl. `plan` maps photo_id -> behaviour."""
 
-    def no_key(ns):
-        raise SystemExit("set GEMINI_API_KEY")
-    monkeypatch.setattr(run_agent, "cmd_agent", no_key)
-    ex.cmd_run(type("A", (), {"manifest": path, "only": None, "force": False})())
-    out = capsys.readouterr().out
-    assert "skipped (exists)" in out and "failed: set GEMINI_API_KEY" in out
-    assert called == [("baseline", "oracle", 2)]
+    def __init__(self, plan=None, default="submitted"):
+        self.plan, self.default, self.calls, self.graded = plan or {}, default, [], []
+
+    def run_photo(self, task):
+        self.calls.append((task.key["photo_id"], task.run_attempts))
+        how = self.plan.get(task.key["photo_id"], self.default)
+        if how == "raise":
+            raise RuntimeError("model server down")
+        if how == "silent":
+            return
+        write_record(task.photo_dir, task.key, how, run_attempts=task.run_attempts, line_ids=task.line_ids)
+
+    def grade_photo(self, task):
+        self.graded.append(task.key["photo_id"])
+        write_lines(task.photo_dir, task.key["photo_id"], {l: "x" for l in task.line_ids})
 
 
-def test_failures_lists_photos_worse_than_reference(tmp_path):
-    def jsonl(path, rows):
-        path.write_text("\n".join(json.dumps(r) for r in rows))
-    base, meth = tmp_path / "b.jsonl", tmp_path / "m.jsonl"
-    jsonl(base, [{"photo_id": "a", "char_errors": 2, "n_chars": 10, "difficulty": "easy"},
-                 {"photo_id": "b", "char_errors": 5, "n_chars": 10, "difficulty": "hard"}])
-    jsonl(meth, [{"photo_id": "a", "char_errors": 4, "n_chars": 10, "difficulty": "easy", "plan": "otsu:2"},
-                 {"photo_id": "b", "char_errors": 1, "n_chars": 10, "difficulty": "hard", "plan": "resize:2"}])
-    rows = ex.failures(ex.photo_cer(base), ex.photo_cer(meth))
-    assert [(r["photo_id"], r["choice"]) for r in rows] == [("a", "otsu:2")]
-    assert rows[0]["delta"] == pytest.approx(0.2)
+def write_lines(pdir: Path, pid, preds: dict, suspect=()):
+    pdir.mkdir(parents=True, exist_ok=True)
+    rows = [{"line_id": l, "photo_id": pid, "pred": t, "suspect": l in suspect} for l, t in preds.items()]
+    (pdir / "lines.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+
+
+def write_record(pdir: Path, key, status, run_attempts=1, line_ids=(), preds=None, tokens=None, suspect=(),
+                 turns=5, lines=True):
+    pdir.mkdir(parents=True, exist_ok=True)
+    rec = {"key": key, "split": "valid", "line_ids": list(line_ids), "framework": "agent-base",
+           "engine_settings": ENGINE, "status": status, "run_attempts": run_attempts,
+           "submission": {"kind": "plan", "plan": "otsu:2", "n_lines_submitted": len(line_ids)} if status == "submitted" else None,
+           "turns": turns, "tokens": tokens if tokens is not None else {"prompt": 1000, "completion": 100, "cached_prompt": None},
+           "wall_time_s": 10.0, "llm_calls": 2 * turns, "ocr_calls": {"search": 4, "grade": len(line_ids)},
+           "aci": None, "error": "boom" if status == "error" else None}
+    (pdir / "record.json").write_text(json.dumps(rec))
+    if lines:
+        if status == "submitted":
+            preds = preds if preds is not None else {l: "" for l in line_ids}
+        else:
+            preds = {}
+        write_lines(pdir, key["photo_id"], preds, suspect)
+
+
+def run_ns(path, **kw):
+    return argparse.Namespace(manifest=path, only=kw.get("only"), main_model=None, dry_run=kw.get("dry_run", False))
+
+
+def go(path, runner, **kw):
+    return ex.cmd_run(run_ns(path, **kw), runners={"agent-base": runner, "openhands": runner},
+                      baseline_fn=kw.get("baseline_fn", lambda ns: None), version_of=versions,
+                      engine_settings_of=engine_settings)
+
+
+# --- common photo list -----------------------------------------------------
+
+def test_photo_list_roundtrip_and_mismatch_is_refused(setup, tmp_path):
+    path, m = setup
+    ids = ex.read_photo_list(m["photos"])
+    assert ids == sorted(PHOTOS) and ex.check_photo_list(m, ids) is None
+    with pytest.raises(SystemExit):
+        ex.check_photo_list(m, ids[:3])
+    (tmp_path / "dup.txt").write_text("pa\npa\n")
+    with pytest.raises(SystemExit):
+        ex.read_photo_list(tmp_path / "dup.txt")
+
+
+@pytest.mark.skipif(not (REPO / "data/b-mod/valid.easy").exists(), reason="B-MOD lists not prepared")
+def test_valid200_list_matches_select_photos_and_contains_oracle_100():
+    ids = ex.read_photo_list(REPO / "config/experiments/valid200_seed0.txt")
+    assert len(ids) == 200
+    assert ids == ex.select_photo_ids(REPO / "data/b-mod", "valid", 200, 0)
+    assert set(ex.select_photo_ids(REPO / "data/b-mod", "valid", 100, 0)) <= set(ids)
+    refs = ex.reference_lines(REPO / "data/b-mod", "valid", ids)
+    whole = bmod.group_by_photo(bmod.load_split(REPO / "data/b-mod", "valid"))
+    assert all(len(refs[p]) == len(whole[p]) for p in ids)  # every line of each photo
+
+
+def test_main_manifest_matrix():
+    m = ex.load_manifest(REPO / "config/experiments/main.yaml")
+    assert m["photos"] == "config/experiments/valid200_seed0.txt" and m["engine"] == "easyocr" and m["reps"] == [0]
+    assert m["photo_selection"] == {"max_photos": 200, "seed": 0}
+    assert [c["name"] for c in m["conditions"]] == list(ex.CONDITIONS)
+    cells = ex.expand_cells(m, main_model="qwen3.8:27b")
+    by_cond = {}
+    for c in cells:
+        by_cond.setdefault(c.condition, []).append(c.model_id)
+    # extra gateway models only for the agent-base pair; OpenHands/smolagents only on the main model
+    assert by_cond["agentbase"] == by_cond["agentbase_aci"] == ["qwen3.8:27b", "claude-haiku-5.5", "gpt-5-nano"]
+    for c in ("openhands", "openhands_aci", "smolagents", "smolagents_aci"):
+        assert by_cond[c] == ["qwen3.8:27b"]
+    assert all(c.aci == c.condition.endswith("_aci") for c in cells)
+    assert not m["ablations"]["run"] and len(m["ablations"]["variants"]) == 4
+    assert {*m["baselines"]["methods"], *m["baselines"]["upper_bound"]} == set(ex.BASELINE_METHODS)
+    # main model is not decided yet: those cells are pending, not run
+    assert {c.model_id for c in ex.expand_cells(m) if c.condition == "openhands"} == {None}
+
+
+# --- paths, identifiers and resume -----------------------------------------
+
+def test_photo_dirs_are_isolated_by_condition_model_engine_rep():
+    d = ex.photo_dir("out", "agentbase_aci", "qwen3.8:27b", "easyocr", 0, "pa")
+    assert d == Path("out/agentbase_aci/qwen3.8-27b/easyocr/r0/pa")
+    others = {ex.photo_dir("out", c, mdl, "easyocr", r, "pa")
+              for c in ("agentbase", "agentbase_aci") for mdl in ("qwen3.8:27b", "gpt-5-nano") for r in (0, 1)}
+    assert len(others) == 8
+
+
+def test_config_hash_tracks_every_design9_input(setup, tmp_path):
+    path, m = setup
+    c = cell(m)
+    h = ex.config_hash(ex.hash_inputs(m, c, versions, engine_settings))
+    assert len(h) == 12 and h == ex.config_hash(ex.hash_inputs(m, c, versions, engine_settings))
+    assert h != ex.config_hash(ex.hash_inputs(m, cell(m, model="gpt-5-nano"), versions, engine_settings))
+    assert h != ex.config_hash(ex.hash_inputs(m, c, lambda fw: "deadbee", engine_settings))
+    assert h != ex.config_hash(ex.hash_inputs(m, c, versions, lambda n: {**ENGINE, "gpu": False}))
+    Path(m["aci"]["config"]).write_text("budget: 5\n")
+    h2 = ex.config_hash(ex.hash_inputs(m, c, versions, engine_settings))
+    assert h2 != h
+    # the ACI config and instructions do not enter rows without ACI
+    plain = ex.hash_inputs(m, cell(m, "agentbase"), versions, engine_settings)
+    assert "aci_config" not in plain and "instructions_version" not in plain and plain["temperature"] == 0.0
+    Path(m["judgment"]).write_text("score: {weight: 1}\n")
+    assert ex.config_hash(ex.hash_inputs(m, c, versions, engine_settings)) != h2
+
+
+def test_resume_action_rules(tmp_path):
+    key = {"condition": "agentbase", "model": "m", "engine": "easyocr", "config_hash": "aaa", "rep": 0, "photo_id": "pa"}
+    d = tmp_path / "pa"
+    assert ex.resume_action(d, key) == ("run", 1)
+    write_record(d, key, "submitted", line_ids=["l1"])
+    assert ex.resume_action(d, key) == ("skip", 1)
+    (d / "lines.jsonl").unlink()
+    assert ex.resume_action(d, key) == ("regrade", 1)  # grade only, do not rerun the agent
+    write_record(d, key, "not_submitted", lines=False)
+    assert ex.resume_action(d, key) == ("regrade", 1)
+    for n, want in ((1, ("run", 2)), (2, ("run", 3)), (3, ("final_error", 3))):
+        write_record(d, key, "error", run_attempts=n)
+        assert ex.resume_action(d, key) == want
+    write_record(d, {**key, "config_hash": "bbb"}, "submitted", line_ids=["l1"])
+    assert ex.resume_action(d, key)[0] == "refuse"
+    (d / "record.json").write_text("{broken")
+    assert ex.resume_action(d, key)[0] == "refuse"
+
+
+def test_run_skips_finished_retries_errors_and_regrades(setup, capsys):
+    path, m = setup
+    runner = FakeRunner(plan={"pb": "error", "pc": "raise", "pd": "silent"})
+    go(path, runner, only=["agentbase_aci"])
+    # two models x four photos, each run once
+    assert len(runner.calls) == 8 and all(n == 1 for _, n in runner.calls)
+    c = cell(m)
+    pd = lambda p: ex.photo_dir(m["out"], c.condition, c.model_id, c.engine, 0, p)
+    assert ex.read_record(pd("pc"))["status"] == "error" and "model server down" in ex.read_record(pd("pc"))["error"]
+    assert ex.read_record(pd("pd"))["error"] == "runner left no record for this attempt"
+
+    # second invocation: finished photos skipped, error photos retried with run_attempts 2, 3, then final
+    for attempt in (2, 3):
+        runner.calls.clear()
+        go(path, runner, only=["agentbase_aci"])
+        assert sorted(runner.calls) == sorted((p, attempt) for p in ("pb", "pc", "pd") for _ in range(2))
+    runner.calls.clear()
+    go(path, runner, only=["agentbase_aci"])
+    assert runner.calls == []
+    assert ex.read_record(pd("pb"))["run_attempts"] == 3
+
+    (pd("pa") / "lines.jsonl").unlink()
+    go(path, runner, only=["agentbase_aci"])
+    assert runner.calls == [] and runner.graded == ["pa"]
+
+
+def test_run_refuses_other_config_hash_without_overwriting(setup, capsys):
+    path, m = setup
+    runner = FakeRunner()
+    go(path, runner, only=["agentbase"])
+    c = cell(m, "agentbase")
+    rec_path = ex.photo_dir(m["out"], c.condition, c.model_id, c.engine, 0, "pa") / "record.json"
+    before = rec_path.read_text()
+    Path(m["frameworks"]["agent-base"]["config"]).write_text("temperature: 0.7\n")  # settings changed
+    runner.calls.clear()
+    status = go(path, runner, only=["agentbase"])
+    assert runner.calls == [] and rec_path.read_text() == before
+    assert all(s[3].startswith("refused") for s in status if s[0] == "agentbase")
+    # a new rep is a new path and runs
+    path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), "reps": [1]}))
+    go(path, runner, only=["agentbase"])
+    assert len(runner.calls) == 8
+
+
+def test_injected_hash_is_the_key_used_for_resume(setup):
+    """With W2's key function injected, records written by the runner resume instead of being refused."""
+    path, m = setup
+    runner = FakeRunner()
+    hash_of = lambda manifest, c: ("w2hash" + c.condition[:4], {"from": "runner"})
+    ex.cmd_run(run_ns(path, only=["agentbase"]), runners={"agent-base": runner}, hash_of=hash_of,
+               baseline_fn=lambda ns: None)
+    assert len(runner.calls) == 8
+    c = cell(m, "agentbase")
+    assert ex.read_record(ex.photo_dir(m["out"], "agentbase", c.model_id, "easyocr", 0, "pa"))["key"]["config_hash"] == "w2hashagen"
+    runner.calls.clear()
+    st = ex.cmd_run(run_ns(path, only=["agentbase"]), runners={"agent-base": runner}, hash_of=hash_of,
+                    baseline_fn=lambda ns: None)
+    assert runner.calls == [] and all("skip=4" in s[4] for s in st if s[0] == "agentbase")
+
+
+def test_runner_refusal_does_not_overwrite_foreign_record(setup):
+    """A runner that raises (e.g. its own config_hash check) must not get its foreign record replaced."""
+    path, m = setup
+    c = cell(m, "agentbase")
+    refs = refs_of(m)
+    pdir = ex.photo_dir(m["out"], "agentbase", c.model_id, "easyocr", 0, "pa")
+    key = {"condition": "agentbase", "model": c.model_id, "engine": "easyocr", "config_hash": "other",
+           "rep": 0, "photo_id": "pa"}
+    write_record(pdir, key, "submitted", line_ids=["x"])
+    before = (pdir / "record.json").read_text()
+    task = ex.PhotoTask({**key, "config_hash": "mine"}, c.run_id, "agent-base", False, c.model, "valid", m["root"],
+                        [l.line_id for l in refs["pa"]], pdir, 1, {}, {})
+    assert ex.write_error_record(task, "ConfigHashMismatch") is False
+    assert (pdir / "record.json").read_text() == before
+
+
+def test_function_runner_maps_photo_task_to_w2_api(setup, tmp_path):
+    path, m = setup
+    calls = []
+    fr = ex.FunctionRunner(lambda *a, **k: calls.append(("run", a, k)),
+                           lambda d, **k: calls.append(("regrade", d, k)), m["out"])
+    c = cell(m)
+    pdir = ex.photo_dir(m["out"], c.condition, c.model_id, c.engine, 0, "pa")
+    key = {"condition": c.condition, "model": c.model_id, "engine": "easyocr", "config_hash": "h", "rep": 0,
+           "photo_id": "pa"}
+    task = ex.PhotoTask(key, c.run_id, "agent-base", True, c.model, "valid", m["root"], [], pdir, 1, {}, {})
+    fr.run_photo(task)
+    fr.grade_photo(task)
+    assert calls[0] == ("run", (c.condition, c.model_id, "easyocr", 0, "pa", "valid", m["out"]),
+                        {"data_root": m["root"]})
+    assert calls[1] == ("regrade", pdir, {"data_root": m["root"]})
+
+
+def test_run_without_runner_or_model_or_files_is_blocked(setup, tmp_path):
+    path, m = setup
+    st = ex.cmd_run(run_ns(path, only=["openhands"]), runners={}, version_of=versions, engine_settings_of=engine_settings)
+    assert st[0][3].startswith("blocked: no runner")
+    assert not Path(m["out"]).exists()
+    m2 = {**m, "models": {**m["models"], "main": {"id": None, "endpoint": "local"}}}
+    assert ex.run_cell(m2, ex.expand_cells(m2)[0], refs_of(m), FakeRunner())["status"].startswith("pending")
+    m3 = {**m, "task": str(tmp_path / "missing_task_v9.md")}
+    assert ex.run_cell(m3, cell(m3), refs_of(m), FakeRunner(), version_of=versions,
+                       engine_settings_of=engine_settings)["status"].startswith("blocked: run settings")
+
+
+def test_ablations_are_structure_only(setup):
+    path, m = setup
+    assert all(c.ablation is None for c in ex.expand_cells(m))
+    with pytest.raises(SystemExit):  # names are set at the ablation stage
+        ex.expand_cells({**m, "ablations": {**m["ablations"], "run": True}})
+    named = {**m["ablations"], "run": True, "variants": [{**m["ablations"]["variants"][0], "name": "abl_feedback"}]}
+    abl = [c for c in ex.expand_cells({**m, "ablations": named}) if c.ablation]
+    assert [(c.condition, c.model_id, c.components) for c in abl] == [("abl_feedback", "qwen3.8:27b", {"feedback": False})]
+    h = ex.hash_inputs(m, abl[0], versions, engine_settings)
+    assert h["components"] == {"feedback": False}
+
+
+def test_baselines_skip_complete_and_refuse_other_photo_sets(setup):
+    path, m = setup
+    photos = ex.read_photo_list(m["photos"])
+    calls = []
+    assert ex.run_baseline_method(m, "fixed", photos, calls.append) == "ok"
+    ns = calls[0]
+    assert (ns.method, ns.split, ns.engine, ns.max_photos, ns.seed) == ("fixed", "valid", "easyocr", 4, 0)
+    assert ns.out == str(Path(m["baselines"]["out"]) / "fixed" / "easyocr")
+    write_baseline(m, "fixed", {p: {} for p in photos})
+    assert ex.run_baseline_method(m, "fixed", photos, calls.append) == "skipped (complete)"
+    write_baseline(m, "fixed", {p: {} for p in photos[:2]})
+    assert ex.run_baseline_method(m, "fixed", photos, calls.append).startswith("refused")
+    assert len(calls) == 1
+
+
+# --- collection and report ---------------------------------------------------
+
+def write_baseline(m, method, preds_by_photo, ocr=1, seconds=1.0, settings=ENGINE):
+    out = ex.baseline_dir(m, method)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for p, preds in preds_by_photo.items():
+        for s, d, gt in PHOTOS[p]:
+            rows.append({"line_id": lid(p, s), "photo_id": p, "difficulty": d, "choice": method,
+                         "pred": preds.get(lid(p, s), gt)})
+    (out / "lines.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    meta = {"method": method, "engine_settings": settings, "n_photos": len(preds_by_photo),
+            "ocr_calls": ocr * len(rows), "seconds": seconds}
+    (out / "metrics.json").write_text(json.dumps({"meta": meta}))
+
+
+def key_for(m, c, pid, h):
+    return {"condition": c.condition, "model": c.model_id, "engine": c.engine, "config_hash": h, "rep": c.rep, "photo_id": pid}
+
+
+def fill_cell(m, c, spec, h="h1"):
+    """spec: photo -> (status, preds or None, extra kwargs)."""
+    for pid, (status, preds, kw) in spec.items():
+        pdir = ex.photo_dir(m["out"], c.condition, c.model_id, c.engine, c.rep, pid)
+        write_record(pdir, key_for(m, c, pid, h), status, line_ids=[lid(pid, s) for s, _, _ in PHOTOS[pid]],
+                     preds=preds, **kw)
+
+
+def perfect(pid):
+    return {lid(pid, s): gt for s, _, gt in PHOTOS[pid]}
+
+
+@pytest.fixture
+def filled(setup):
+    path, m = setup
+    write_baseline(m, "none", {p: {} for p in PHOTOS})  # every line read correctly
+    write_baseline(m, "oracle", {"pa": {}})  # subset run
+    aci, plain = cell(m), cell(m, "agentbase")
+    fill_cell(m, aci, {
+        "pa": ("submitted", perfect("pa"), {"suspect": [lid("pa", "l0001")]}),
+        "pb": ("submitted", {lid("pb", "l0000"): "ijkl"}, {}),  # one line missing from lines.jsonl
+        "pc": ("turn_limit", None, {"tokens": {"prompt": 3000, "completion": 300, "cached_prompt": 500}}),
+        # pd: no record at all
+    })
+    fill_cell(m, plain, {p: ("submitted", perfect(p), {}) for p in ("pa", "pb", "pc")}
+              | {"pd": ("error", None, {"run_attempts": 3})})
+    return path, m, aci, plain
+
+
+def test_report_counts_failures_as_deletions_and_divides_by_listed_photos(filled):
+    path, m, aci, plain = filled
+    refs = refs_of(m)
+    rows = ex.collect_rows(m, refs)
+    by = {r.row_id: r for r in rows}
+    a = by["agentbase_aci__qwen3.8-27b__r0"]
+    met = ex.score_row(a, refs)["all"]
+    n_chars = sum(len(gt) for ls in PHOTOS.values() for _, _, gt in ls)
+    # deleted: pb l0001 "mn" (2), pc "opq rs" (6), pd "tuvw" (4)
+    assert met["char_errors"] == 12 and met["n_chars"] == n_chars and met["n_missing"] == 3
+    st = ex.status_summary(a)
+    assert (st["n_photos"], st["submitted"], st["turn_limit"], st["missing"], st["error"]) == (4, 2, 1, 1, 0)
+    assert st["submission_rate"] == 0.5 and (st["suspect_photos"], st["suspect_lines"]) == (1, 1)
+    sp = ex.status_summary(by["agentbase__qwen3.8-27b__r0"])
+    assert (sp["error"], sp["final_errors"], sp["submission_rate"]) == (1, 1, 0.75)
+    cost = ex.cost_summary(a)
+    # failed task (turn limit) is part of the cost; missing photo has no record
+    assert cost["n_records"] == 3 and cost["prompt_tokens"] == pytest.approx(5000 / 3)
+    assert cost["cached_prompt_tokens"] == 500 and cost["cached_prompt_tokens_n"] == 1
+    # models without records produce rows whose photos are all missing, not skipped
+    nano = by["agentbase_aci__gpt-5-nano__r0"]
+    assert ex.status_summary(nano)["missing"] == 4 and ex.score_row(nano, refs)["all"]["cer"] == 1.0
+
+
+def test_report_text_subset_only_for_partial_rows(filled):
+    path, m, aci, plain = filled
+    refs = refs_of(m)
+    rep = ex.build_report(m, refs, ex.collect_rows(m, refs), n_boot=200)
+    text = ex.render_report(rep)
+    main = text.split("## Upper bound")[0]
+    assert "(subset)" not in main
+    # Oracle's own subset is labelled by size and does not make the full-list report preliminary
+    assert "Oracle (uses ground truth) (1 of 4 listed photos)" in text.split("## Upper bound")[1]
+    assert "4 photos" in text and "seed 0" in text and "preliminary" not in text and "(subset)" not in text
+    assert "agent-base agent + OCR-ACI (proposed)" in main and "Warning" not in text
+    # without a partial row the preliminary note disappears
+    # a partial main-table row is marked (subset) and the preliminary note appears
+    rows = ex.collect_rows(m, refs)
+    rows[0].photos, rows[0].subset = rows[0].photos[:2], True
+    text2 = ex.render_report(ex.build_report(m, refs, rows, n_boot=200))
+    assert "(subset)" in text2.split("## Upper bound")[0] and "preliminary" in text2
+    pairs = {(t["a"], t["b"]) for t in rep["paired"]}
+    assert ("agentbase_aci__qwen3.8-27b__r0", "agentbase__qwen3.8-27b__r0") in pairs
+    assert ("agentbase_aci__qwen3.8-27b__r0", "none") in pairs
+    assert not any("oracle" in a or "oracle" in b for a, b in pairs)
+
+
+def test_report_writes_files_and_warns_on_different_ocr_settings(filled, capsys):
+    path, m, aci, plain = filled
+    write_baseline(m, "fixed", {p: {} for p in PHOTOS}, settings={**ENGINE, "gpu": False})
+    rep = ex.cmd_report(argparse.Namespace(manifest=path, main_model=None, n_boot=100))
+    assert rep["ocr_settings_differ"]
+    out = Path(m["report_out"])
+    assert (out / "report.md").exists() and (out / "results.csv").exists() and (out / "report.json").exists()
+    assert "different OCR settings" in (out / "report.md").read_text()
+
+
+def test_collect_does_not_mix_other_runs(filled):
+    path, m, aci, plain = filled
+    refs = refs_of(m)
+    # a record of another condition placed in this cell's path is not used
+    pdir = ex.photo_dir(m["out"], aci.condition, aci.model_id, aci.engine, 0, "pd")
+    write_record(pdir, {**key_for(m, aci, "pd", "h1"), "condition": "agentbase"}, "submitted",
+                 line_ids=[lid("pd", "l0000")], preds=perfect("pd"))
+    row = ex.collect_agent_row(m, aci, refs)
+    assert row.records["pd"] is None and row.meta["foreign_records"] == 1
+    # rep 1 of the same condition and model is a separate row with no records
+    rep1 = ex.collect_agent_row(m, cell(m, rep=1), refs)
+    assert all(r is None for r in rep1.records.values())
+
+
+def test_report_flags_mixed_config_hashes(filled):
+    path, m, aci, plain = filled
+    refs = refs_of(m)
+    fill_cell(m, aci, {"pd": ("submitted", perfect("pd"), {})}, h="h2")
+    rep = ex.build_report(m, refs, ex.collect_rows(m, refs), n_boot=100)
+    assert "mixes config_hash" in ex.render_report(rep)
+
+
+# --- statistics ------------------------------------------------------------
+
+def test_paired_test_and_holm():
+    a = {f"p{i}": (1, 10, 1, 2) for i in range(12)}
+    b = {f"p{i}": (3, 10, 1, 2) for i in range(12)}
+    t = ex.paired_test(a, b, n_boot=500)
+    assert t["n_photos"] == 12 and (t["better"], t["worse"], t["tie"]) == (12, 0, 0)
+    assert t["cer_diff"] == pytest.approx(-0.2) and t["cer_ci95"] == pytest.approx([-0.2, -0.2])
+    assert t["wilcoxon_p"] < 0.01 and t["wer_diff"] == 0
+    same = ex.paired_test(a, a, n_boot=100)
+    assert same["wilcoxon_p"] == 1.0 and same["tie"] == 12
+    # only common photos are paired
+    assert ex.paired_test(a, {"p0": (0, 10, 0, 2)}, n_boot=50)["n_photos"] == 1
+    assert ex.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+
+
+def test_spearman():
+    assert ex.spearman([1, 2, 3], [10, 20, 30]) == pytest.approx(1.0)
+    assert ex.spearman([1, 2, 3], [3, 2, 1]) == pytest.approx(-1.0)
+
+
+def test_spearman_uses_average_ranks_for_ties():
+    # the old argsort ranks gave 1.0 here and a different value after reordering the tie
+    assert ex.spearman([1, 1, 2], [1, 2, 3]) == pytest.approx(0.8660254)
+    assert ex.spearman([1, 1, 2], [2, 1, 3]) == pytest.approx(0.8660254)
+    assert list(ex._average_ranks([3, 1, 3, 2])) == [3.5, 1.0, 3.5, 2.0]
+    assert np_isnan(ex.spearman([5, 5, 5], [1, 2, 3]))  # constant score: undefined, not 0 or 1
+
+
+def np_isnan(x):
+    return x != x
+
+
+# --- failures and RQ2 ------------------------------------------------------
+
+def test_failures_include_failed_tasks_with_status_and_history(filled):
+    path, m, aci, plain = filled
+    refs = refs_of(m)
+    pdir = ex.photo_dir(m["out"], aci.condition, aci.model_id, aci.engine, 0, "pb")
+    (pdir / "attempts.jsonl").write_text(json.dumps({"attempt": 1, "plan": "otsu:2", "status": "kept", "score": 0.6}))
+    rows = ex.collect_rows(m, refs)
+    ref = next(r for r in rows if r.name == "none")
+    a = next(r for r in rows if r.row_id == "agentbase_aci__qwen3.8-27b__r0")
+    fr, s = ex.failure_rows(a, ref, refs)
+    by = {f["photo_id"]: f for f in fr}
+    assert set(by) == {"pb", "pc", "pd"}  # pa perfect, others lose lines
+    assert by["pc"]["status"] == "turn_limit" and by["pd"]["status"] == "missing"
+    assert by["pb"]["choice"] == "otsu:2" and "otsu:2 kept 0.6" in by["pb"]["history"]
+    assert s["worse_failed_tasks"] == 2 and s["photos"] == 4
+    summary = ex.cmd_failures(argparse.Namespace(manifest=path, main_model=None, reference="none", margin=0.0))
+    assert any(x["row"] == "agentbase__qwen3.8-27b__r0" for x in summary)
+    assert (Path(m["report_out"]) / "failures" / "agentbase_aci__qwen3.8-27b__r0.csv").exists()
 
 
 def test_rq2_analysis_evaluates_frozen_config_by_difficulty():
@@ -105,24 +552,16 @@ def test_rq2_analysis_evaluates_frozen_config_by_difficulty():
     assert cfg.__dict__ == frozen
 
 
-def test_spearman():
-    assert ex.spearman([1, 2, 3], [10, 20, 30]) == pytest.approx(1.0)
-    assert ex.spearman([1, 2, 3], [3, 2, 1]) == pytest.approx(-1.0)
+# --- CLI ---------------------------------------------------------------------
 
-
-def test_no_reflection_ablation_takes_first_plan_without_signal_check():
-    # median:1 does not improve the signals, yet it is kept and the loop stops
-    agent, model, _ = make_agent([plan(("median", 1)), plan(("resize", 2))], reflection=False)
-    res = agent.run("p1", lines())
-    assert res.best.plan_name == "median:1" and res.trajectory["stop_reason"] == "single_decision"
-    assert model.n_calls == 1
-
-
-def test_ablation_configs_exist_and_differ_only_where_intended():
-    d = Path(CONFIG).parent
-    base = AgentConfig.load(d / "default.yaml")
-    nr, io = AgentConfig.load(d / "no_reflection.yaml"), AgentConfig.load(d / "image_only.yaml")
-    assert (nr.reflection, nr.include_ocr) == (False, True)
-    assert (io.reflection, io.include_ocr) == (True, False)
-    for other in (nr, io):
-        assert other.max_evaluations == base.max_evaluations and other.model_id == base.model_id
+def test_cli_has_no_self_loop_entry(monkeypatch):
+    import sys
+    from preocragent.run import evaluate
+    monkeypatch.setattr(sys, "argv", ["preocragent", "agent", "--out", "x"])
+    with pytest.raises(SystemExit) as e:
+        evaluate.main()
+    assert e.value.code == 2  # argparse: invalid choice
+    monkeypatch.setattr(sys, "argv", ["preocragent", "experiment", "run", "--help"])
+    with pytest.raises(SystemExit) as e:
+        evaluate.main()
+    assert e.value.code == 0

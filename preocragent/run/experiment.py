@@ -1,24 +1,41 @@
-"""Experiment orchestration and analysis (RQ1, RQ2, ablations, cost, failures).
+"""Experiment matrix, resume and analysis (design 6 and 9).
 
-    python -m preocragent experiment run    --manifest config/experiments/main.yaml
-    python -m preocragent experiment report --manifest config/experiments/main.yaml
-    python -m preocragent experiment rq2    --engine easyocr --max-photos 100
+    python -m preocragent experiment photos   --split valid --max-photos 200 --seed 0 --out config/experiments/valid200_seed0.txt
+    python -m preocragent experiment run      --manifest config/experiments/main.yaml [--dry-run]
+    python -m preocragent experiment report   --manifest config/experiments/main.yaml
     python -m preocragent experiment failures --manifest config/experiments/main.yaml
+    python -m preocragent experiment rq2      --manifest config/experiments/main.yaml
 
-All settings (judgement signals, baseline fits, agent configs) must already be
-fixed from validation data; nothing here writes to config/. B-MOD valid is
-the test split. Runs on fewer photos than the full split are flagged as
-subset results in the report, so small preliminary numbers are not mistaken
-for the main experiment.
+Every row of the main table uses the same photo list (`photos` in the
+manifest, one photo_id per line). Agent conditions write one directory per
+photo, `<out>/<condition>/<model_slug>/<engine>/r<rep>/<photo_id>/`, holding
+the runner's `record.json` and `lines.jsonl` (design 9 "실행 기록"). A photo is
+resumed by its record key (condition, model, engine, config_hash, rep,
+photo_id), never by the mere existence of an output file. Comparison methods
+are read from `<baselines.out>/<method>/<engine>/` (W4, run_baseline format).
+
+Aggregation always starts from the reference lines of the photo list (B-MOD
+ground truth, evaluation side only). Photos without a record and lines missing
+from `lines.jsonl` are scored as empty predictions (contract C6), and the
+submission rate is divided by the number of listed photos. All settings
+(judgement signals, baseline fits, task text, instructions, runner configs)
+must already be fixed on train; nothing here writes to config/ except the
+`photos` command.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
+import os
+import subprocess
 from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Callable, Protocol
 
 import numpy as np
 import yaml
@@ -26,207 +43,931 @@ import yaml
 from ..agent import signals as sig
 from ..environment import bmod
 from . import calibrate
+from .metrics import score_corpus, score_line
 
 DIFFS = (*bmod.DIFFICULTIES, "all")
+CONDITIONS = ("agentbase", "agentbase_aci", "openhands", "openhands_aci", "smolagents", "smolagents_aci")
+FRAMEWORKS = ("agent-base", "openhands", "smolagents")
+BASELINE_METHODS = ("none", "fixed", "bui", "docres", "agenticir", "oracle")
+STATUSES = ("submitted", "not_submitted", "turn_limit", "time_limit", "error")
+KEY_FIELDS = ("condition", "model", "engine", "config_hash", "rep", "photo_id")
+MAX_RUN_ATTEMPTS = 3  # first run + 2 retries of infrastructure errors (design 9)
+
+LABELS = {
+    "none": "No preprocessing", "fixed": "Fixed pipeline", "bui": "Bui et al.", "docres": "DocRes",
+    "agenticir": "AgenticIR (re-implementation)", "oracle": "Oracle (uses ground truth)",
+    "agentbase": "agent-base agent (no ACI)", "agentbase_aci": "agent-base agent + OCR-ACI (proposed)",
+    "openhands": "OpenHands (generalization check)", "openhands_aci": "OpenHands + OCR-ACI (generalization check)",
+    "smolagents": "smolagents (generalization check)", "smolagents_aci": "smolagents + OCR-ACI (generalization check)",
+}
+
+
+# --- photo list ----------------------------------------------------------
+
+def select_photo_ids(root: str | Path, split: str, max_photos: int | None, seed: int) -> list[str]:
+    """Photo IDs in `select_photos` order (sorted, as select_photos returns them)."""
+    lines = bmod.select_photos(bmod.load_split(root, split), max_photos, seed)
+    return list(dict.fromkeys(l.photo_id for l in lines))
+
+
+def write_photo_list(path: str | Path, photo_ids: list[str]) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text("".join(f"{p}\n" for p in photo_ids), "utf-8")
+
+
+def read_photo_list(path: str | Path) -> list[str]:
+    ids = [r.strip() for r in Path(path).read_text("utf-8").splitlines() if r.strip()]
+    if len(ids) != len(set(ids)):
+        raise SystemExit(f"{path}: duplicate photo IDs")
+    return ids
+
+
+def check_photo_list(manifest: dict, photos: list[str]) -> None:
+    """The list file must be exactly what select_photos gives for the manifest's selection."""
+    sel = manifest.get("photo_selection")
+    if not sel:
+        return
+    expected = select_photo_ids(manifest["root"], manifest["split"], sel["max_photos"], sel["seed"])
+    if expected != photos:
+        raise SystemExit(f"{manifest['photos']} differs from select_photos({manifest['split']}, "
+                         f"max_photos={sel['max_photos']}, seed={sel['seed']})")
+
+
+def reference_lines(root: str | Path, split: str, photos: list[str]) -> dict[str, list[bmod.Line]]:
+    """Every line (line_id, difficulty, ground truth) of the listed photos, by photo, line IDs ascending."""
+    groups = bmod.group_by_photo(bmod.load_split(root, split))
+    missing = [p for p in photos if p not in groups]
+    if missing:
+        raise SystemExit(f"{len(missing)} listed photos are not in split {split!r}, e.g. {missing[0]}")
+    out = {p: sorted(groups[p], key=lambda l: l.line_id) for p in photos}
+    if any(l.text is None for g in out.values() for l in g):
+        raise SystemExit(f"split {split!r} has no ground truth; use the evaluation server")
+    return out
 
 
 # --- manifest ------------------------------------------------------------
 
 def load_manifest(path: str | Path) -> dict:
     m = yaml.safe_load(Path(path).read_text("utf-8"))
-    m.setdefault("seed", 0)
-    m.setdefault("max_photos", None)
+    m.setdefault("root", "data/b-mod")
+    m.setdefault("reps", [0])
+    m.setdefault("conditions", [])
+    m.setdefault("baselines", {})
+    m.setdefault("comparisons", [])
+    m.setdefault("reference", "none")
+    for c in m["conditions"]:
+        if c["framework"] not in FRAMEWORKS:
+            raise SystemExit(f"condition {c['name']}: unknown framework {c['framework']!r}")
+    for meth in [*m["baselines"].get("methods", []), *m["baselines"].get("upper_bound", [])]:
+        if meth not in BASELINE_METHODS:
+            raise SystemExit(f"unknown baseline method {meth!r}")
     return m
 
 
-def run_dir(manifest: dict, engine: str, name: str) -> Path:
-    return Path(manifest["out"]) / engine / name
+def model_slug(model_id: str) -> str:
+    return model_id.replace("/", "-").replace(":", "-")
 
 
-def _namespace(manifest: dict, engine: str, run: dict, out: Path) -> argparse.Namespace:
-    common = dict(root=manifest.get("root", "data/b-mod"), split=manifest["split"], engine=engine,
-                  max_photos=run.get("max_photos", manifest["max_photos"]), seed=manifest["seed"], out=str(out))
-    if run["kind"] == "agent":
-        return argparse.Namespace(**common, config=run["config"], judgment=run.get("judgment"), model=run.get("model"),
-                                  reasoning_effort=run.get("reasoning_effort"))
-    return argparse.Namespace(**common, method=run["method"])
+def photo_dir(out: str | Path, condition: str, model_id: str, engine: str, rep: int, photo_id: str) -> Path:
+    return Path(out) / condition / model_slug(model_id) / engine / f"r{rep}" / photo_id
 
 
-def cmd_run(a: argparse.Namespace) -> None:
-    from . import run_agent, run_baseline
+@dataclass(frozen=True)
+class Cell:
+    """One condition x model x engine x rep: a column of photo tasks."""
 
-    m = load_manifest(a.manifest)
-    if m["split"] != "valid":
-        print(f"note: manifest split is {m['split']!r}; B-MOD valid is the held-out test split")
-    status = []
-    for engine in m["engines"]:
-        for run in m["runs"]:
-            if a.only and run["name"] not in a.only:
-                continue
-            out = run_dir(m, engine, run["name"])
-            if (out / "metrics.json").exists() and not a.force:
-                status.append((engine, run["name"], "skipped (exists)"))
-                continue
-            ns = _namespace(m, engine, run, out)
+    condition: str
+    framework: str
+    aci: bool
+    model: dict  # {"id": ..., "endpoint": "local" | "gateway", ...}; id None = not decided yet
+    engine: str
+    rep: int
+    components: dict | None = None  # ACI component toggles (ablations only)
+    ablation: str | None = None  # ablation label, e.g. "C-feedback"
+
+    @property
+    def model_id(self) -> str | None:
+        return self.model.get("id")
+
+    @property
+    def run_id(self) -> str:
+        return f"{self.condition}__{model_slug(self.model_id or 'unset')}__{self.engine}__r{self.rep}"
+
+
+def _models(manifest: dict, roles: list[str], main_override: str | None) -> list[dict]:
+    out = []
+    for role in roles:
+        spec = manifest["models"][role]
+        for mdl in spec if isinstance(spec, list) else [spec]:
+            mdl = dict(mdl)
+            if role == "main" and main_override:
+                mdl["id"] = main_override
+            out.append(mdl)
+    return out
+
+
+def expand_cells(manifest: dict, main_model: str | None = None) -> list[Cell]:
+    """Main-table cells; ablations are only expanded when the manifest enables them."""
+    cells = []
+    for rep in manifest["reps"]:
+        for c in manifest["conditions"]:
+            for mdl in _models(manifest, c["models"], main_model):
+                cells.append(Cell(c["name"], c["framework"], bool(c["aci"]), mdl, manifest["engine"], rep))
+        abl = manifest.get("ablations") or {}
+        if abl.get("run"):
+            base = next(c for c in manifest["conditions"] if c["name"] == abl["base"])
+            for v in abl.get("variants", []):
+                if not v.get("name"):
+                    raise SystemExit(f"ablation {v['label']}: condition name is set at the ablation stage")
+                for mdl in _models(manifest, base["models"][:1], main_model):
+                    cells.append(Cell(v["name"], base["framework"], True, mdl, manifest["engine"], rep,
+                                      dict(v["components"]), v["label"]))
+    return cells
+
+
+# --- run identifier ------------------------------------------------------
+
+def _md5(path: str | Path) -> str:
+    return hashlib.md5(Path(path).read_bytes()).hexdigest()
+
+
+def framework_version(framework: str) -> str:
+    """agent-base commit SHA, or the package version inside the framework's own environment."""
+    if framework == "agent-base":
+        return subprocess.run(["git", "-C", "/home/prml/workspace/agent-base", "rev-parse", "--short", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    py, pkg = {"openhands": (".tools/venvs/oh/bin/python", "openhands-sdk"),
+               "smolagents": (".tools/venvs/smol/bin/python", "smolagents")}[framework]
+    return subprocess.run([py, "-c", f"import importlib.metadata as m; print(m.version({pkg!r}))"],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def hash_inputs(manifest: dict, cell: Cell, version_of: Callable[[str], str] = framework_version,
+                engine_settings_of: Callable[[str], dict] | None = None) -> dict:
+    """The fields design 9 lists for config_hash. Raises FileNotFoundError if a fixed file is missing."""
+    if engine_settings_of is None:
+        from ..environment.engines import engine_settings as engine_settings_of
+    fw_cfg_path = Path(manifest["frameworks"][cell.framework]["config"])
+    fw_cfg_text = fw_cfg_path.read_text("utf-8")
+    fw_cfg = yaml.safe_load(fw_cfg_text) or {}
+    d = {
+        "task_version": Path(manifest["task"]).stem,
+        "framework": cell.framework,
+        "framework_version": version_of(cell.framework),
+        "framework_config": fw_cfg_text,
+        "judgment_md5": _md5(manifest["judgment"]),
+        "engine_settings": engine_settings_of(cell.engine),
+        "model": cell.model_id,
+        "temperature": cell.model.get("temperature", fw_cfg.get("temperature")),
+    }
+    if not Path(manifest["task"]).exists():
+        raise FileNotFoundError(manifest["task"])
+    if cell.aci:
+        inst = Path(manifest["aci"]["instructions"])
+        if not inst.exists():
+            raise FileNotFoundError(inst)
+        d["instructions_version"] = inst.stem
+        d["aci_config"] = Path(manifest["aci"]["config"]).read_text("utf-8")
+    if cell.components is not None:
+        d["components"] = cell.components
+    return d
+
+
+def config_hash(inputs: dict) -> str:
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+# --- runner interface (W2) -----------------------------------------------
+
+@dataclass(frozen=True)
+class PhotoTask:
+    """Everything a runner needs for one photo. Ground truth is deliberately absent."""
+
+    key: dict  # the six KEY_FIELDS; the runner copies it into record.json unchanged
+    run_id: str
+    framework: str
+    aci: bool
+    model: dict
+    split: str
+    root: str
+    line_ids: list[str]  # all lines of the photo, ascending
+    photo_dir: Path
+    run_attempts: int  # 1 on the first run, +1 per retry; written to record.json
+    paths: dict  # task, instructions (ACI), framework_config, aci_config (ACI), judgment
+    hash_inputs: dict
+    components: dict | None = None
+
+
+class Runner(Protocol):
+    def run_photo(self, task: PhotoTask) -> None:
+        """Run the agent and grade: write photo_dir/record.json and lines.jsonl (also on failure)."""
+
+    def grade_photo(self, task: PhotoTask) -> None:
+        """Re-grade a finished non-error record from the kept submission; write lines.jsonl only."""
+
+
+class FunctionRunner:
+    """Adapter from PhotoTask to W2's function API (`preocragent/runners/run.py`).
+
+    run_fn(condition, model, engine, rep, photo_id, split, out_root, *, data_root)
+    regrade_fn(photo_dir, *, data_root)
+    Both are injected; the leader confirms the final signatures when W2 reports.
+    """
+
+    def __init__(self, run_fn: Callable, regrade_fn: Callable, out_root: str | Path):
+        self.run_fn, self.regrade_fn, self.out_root = run_fn, regrade_fn, str(out_root)
+
+    def run_photo(self, task: PhotoTask) -> None:
+        k = task.key
+        self.run_fn(k["condition"], k["model"], k["engine"], k["rep"], k["photo_id"], task.split,
+                    self.out_root, data_root=task.root)
+
+    def grade_photo(self, task: PhotoTask) -> None:
+        self.regrade_fn(task.photo_dir, data_root=task.root)
+
+
+def resolve_runners() -> dict[str, Runner]:
+    """Filled in when W2's runners are connected (design 9 `preocragent/runners/`)."""
+    return {}
+
+
+HashOf = Callable[[dict, "Cell"], tuple[str, dict]]
+
+
+def default_hash_of(version_of: Callable[[str], str] = None, engine_settings_of=None) -> HashOf:
+    """config_hash computed here from the manifest's files. When W2's runner computes the
+    record key itself, inject its function instead so both sides use one definition."""
+    def f(manifest: dict, cell: "Cell") -> tuple[str, dict]:
+        inputs = hash_inputs(manifest, cell, version_of or framework_version, engine_settings_of)
+        return config_hash(inputs), inputs
+    return f
+
+
+def read_record(pdir: Path) -> dict | None:
+    p = pdir / "record.json"
+    return json.loads(p.read_text("utf-8")) if p.exists() else None
+
+
+def resume_action(pdir: Path, key: dict) -> tuple[str, int]:
+    """(action, run_attempts for the next run) from the record at pdir.
+
+    run: no record, or an error record with fewer than MAX_RUN_ATTEMPTS runs
+    skip: finished (non-error) record with lines.jsonl
+    regrade: non-error record without lines.jsonl (grade only, do not rerun the agent)
+    final_error: error after MAX_RUN_ATTEMPTS runs
+    refuse: a record for a different key (e.g. config_hash) or an unreadable record
+    """
+    try:
+        rec = read_record(pdir)
+    except (json.JSONDecodeError, OSError):
+        return "refuse", 0
+    if rec is None:
+        return "run", 1
+    rk = rec.get("key") or {}
+    if any(rk.get(k) != key[k] for k in KEY_FIELDS):
+        return "refuse", 0
+    n = int(rec.get("run_attempts") or 1)
+    if rec.get("status") == "error":
+        return ("run", n + 1) if n < MAX_RUN_ATTEMPTS else ("final_error", n)
+    if not (pdir / "lines.jsonl").exists():
+        return "regrade", n
+    return "skip", n
+
+
+def _write_json_atomic(path: Path, obj: dict) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), "utf-8")
+    os.replace(tmp, path)
+
+
+def write_error_record(task: PhotoTask, message: str) -> bool:
+    """Used only when the runner itself could not leave a record for this attempt.
+
+    Never overwrites a record of another key (e.g. the runner refused because of a
+    different config_hash); returns False in that case.
+    """
+    try:
+        old = read_record(task.photo_dir)
+    except (json.JSONDecodeError, OSError):
+        old = None
+    if old is not None and any((old.get("key") or {}).get(k) != task.key[k] for k in KEY_FIELDS):
+        return False
+    task.photo_dir.mkdir(parents=True, exist_ok=True)
+    _write_json_atomic(task.photo_dir / "record.json", {
+        "key": task.key, "split": task.split, "line_ids": task.line_ids,
+        "date": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "framework": task.framework, "framework_version": task.hash_inputs.get("framework_version"),
+        "model_endpoint": task.model.get("endpoint"), "engine_settings": task.hash_inputs.get("engine_settings"),
+        "status": "error", "run_attempts": task.run_attempts, "submission": None,
+        "turns": None, "tokens": None, "wall_time_s": None, "llm_calls": None, "ocr_calls": None,
+        "aci": None, "error": message, "written_by": "experiment",
+    })
+    return True
+
+
+def _task_paths(manifest: dict, cell: Cell) -> dict:
+    p = {"task": manifest["task"], "framework_config": manifest["frameworks"][cell.framework]["config"],
+         "judgment": manifest["judgment"]}
+    if cell.aci:
+        p.update(instructions=manifest["aci"]["instructions"], aci_config=manifest["aci"]["config"])
+    return p
+
+
+def run_cell(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]], runner: Runner | None,
+             dry_run: bool = False, version_of: Callable[[str], str] = framework_version,
+             engine_settings_of: Callable[[str], dict] | None = None, hash_of: HashOf | None = None) -> dict:
+    """Run or resume every listed photo of one cell. Returns action counts and a status line."""
+    if not cell.model_id:
+        return {"status": "pending: model not chosen yet (design 7, train pilot)"}
+    hash_of = hash_of or default_hash_of(version_of, engine_settings_of)
+    try:
+        h, inputs = hash_of(manifest, cell)
+    except (FileNotFoundError, KeyError, subprocess.CalledProcessError) as e:
+        return {"status": f"blocked: run settings not available ({type(e).__name__}: {e})"}
+    tasks, actions = [], Counter()
+    for pid, lines in refs.items():
+        pdir = photo_dir(manifest["out"], cell.condition, cell.model_id, cell.engine, cell.rep, pid)
+        key = {"condition": cell.condition, "model": cell.model_id, "engine": cell.engine,
+               "config_hash": h, "rep": cell.rep, "photo_id": pid}
+        action, n = resume_action(pdir, key)
+        actions[action] += 1
+        tasks.append((action, PhotoTask(key, cell.run_id, cell.framework, cell.aci, dict(cell.model),
+                                        manifest["split"], str(manifest["root"]), [l.line_id for l in lines],
+                                        pdir, n, _task_paths(manifest, cell), inputs, cell.components)))
+    if actions["refuse"]:
+        return {"status": f"refused: {actions['refuse']} photo dirs hold records of another key/config_hash "
+                          f"(expected {h}); choose a new rep or output root", "config_hash": h, **actions}
+    if dry_run:
+        return {"status": "dry-run", "config_hash": h, **actions}
+    if runner is None and (actions["run"] or actions["regrade"]):
+        return {"status": f"blocked: no runner connected for {cell.framework} (W2)", "config_hash": h, **actions}
+    done = Counter()
+    for action, task in tasks:
+        if action == "run":
             try:
-                (run_agent.cmd_agent if run["kind"] == "agent" else run_baseline.cmd_run)(ns)
-                status.append((engine, run["name"], "ok"))
-            except (SystemExit, Exception) as e:  # keep going; report what could not run
-                msg = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
-                status.append((engine, run["name"], f"failed: {msg}"))
-    print("\n".join(f"{e:<10}{n:<22}{s}" for e, n, s in status))
+                runner.run_photo(task)
+            except Exception as e:  # infrastructure failure: keep it as an error record, go on
+                if not write_error_record(task, f"{type(e).__name__}: {e}"):
+                    done["refused_by_runner"] += 1
+                    continue
+            rec = read_record(task.photo_dir)
+            if rec is None or rec.get("run_attempts") != task.run_attempts:
+                if not write_error_record(task, "runner left no record for this attempt"):
+                    done["refused_by_runner"] += 1
+                    continue
+                rec = read_record(task.photo_dir)
+            done["ran"] += 1
+            done[f"status_{rec.get('status')}"] += 1
+        elif action == "regrade":
+            runner.grade_photo(task)
+            done["regraded"] += 1
+    return {"status": "ok", "config_hash": h, **actions, **done}
 
 
-# --- report (RQ1 + cost) -------------------------------------------------
+def baseline_dir(manifest: dict, method: str) -> Path:
+    return Path(manifest["baselines"]["out"]) / method / manifest["engine"]
 
-def collect(manifest: dict) -> list[dict]:
+
+def baseline_photos(out: Path) -> set[str] | None:
+    p = out / "lines.jsonl"
+    if not (out / "metrics.json").exists() or not p.exists():
+        return None
+    return {json.loads(r)["photo_id"] for r in p.read_text("utf-8").splitlines() if r.strip()}
+
+
+def run_baseline_method(manifest: dict, method: str, photos: list[str], run_fn=None, dry_run=False) -> str:
+    out = baseline_dir(manifest, method)
+    have = baseline_photos(out)
+    if have is not None:
+        return "skipped (complete)" if have == set(photos) else (
+            f"refused: existing output covers {len(have)} other/partial photos; not overwritten")
+    if dry_run:
+        return "dry-run: would run"
+    if run_fn is None:
+        from .run_baseline import cmd_run as run_fn
+    sel = manifest["photo_selection"]
+    ns = argparse.Namespace(method=method, root=str(manifest["root"]), split=manifest["split"],
+                            engine=manifest["engine"], max_photos=sel["max_photos"], seed=sel["seed"], out=str(out))
+    try:
+        run_fn(ns)
+    except (SystemExit, Exception) as e:  # keep going; report what could not run
+        return f"failed: {e if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}'}"
+    return "ok"
+
+
+def cmd_run(a: argparse.Namespace, runners: dict[str, Runner] | None = None, baseline_fn=None,
+            version_of: Callable[[str], str] = framework_version, engine_settings_of=None,
+            hash_of: HashOf | None = None) -> list[tuple]:
+    m = load_manifest(a.manifest)
+    photos = read_photo_list(m["photos"])
+    check_photo_list(m, photos)
+    refs = reference_lines(m["root"], m["split"], photos)
+    runners = resolve_runners() if runners is None else runners
+    only = set(a.only or [])
+    status = []
+    for cell in expand_cells(m, getattr(a, "main_model", None)):
+        if only and cell.condition not in only:
+            continue
+        res = run_cell(m, cell, refs, runners.get(cell.framework), a.dry_run, version_of, engine_settings_of, hash_of)
+        detail = " ".join(f"{k}={v}" for k, v in res.items() if k != "status")
+        status.append((cell.condition, cell.model_id or "-", f"r{cell.rep}", res["status"], detail))
+    for method in [*m["baselines"].get("methods", []), *m["baselines"].get("upper_bound", [])]:
+        if only and method not in only:
+            continue
+        status.append((method, "-", "-", run_baseline_method(m, method, photos, baseline_fn, a.dry_run), ""))
+    abl = m.get("ablations") or {}
+    if abl and not abl.get("run"):
+        status.append(("ablations", "-", "-", "not run: ablation stage after the method discussion (design 6)", ""))
+    print("\n".join(f"{c:<16}{mdl:<20}{r:<4}{s}  {d}".rstrip() for c, mdl, r, s, d in status))
+    return status
+
+
+# --- collection ----------------------------------------------------------
+
+@dataclass
+class Row:
+    """One table row scored on the reference lines of its photos."""
+
+    name: str  # condition or baseline method
+    kind: str  # "baseline" | "agent" | "upper_bound" | "ablation"
+    model: str  # model ID, "−" for baselines
+    rep: int | None
+    photos: list[str]
+    preds: dict[str, str]
+    records: dict[str, dict | None] = field(default_factory=dict)  # agent rows only
+    choices: dict[str, str] = field(default_factory=dict)
+    suspect: dict[str, int] = field(default_factory=dict)  # photo_id -> suspect lines
+    engine_settings: list[dict] = field(default_factory=list)
+    meta: dict = field(default_factory=dict)
+    subset: bool = False
+    pdirs: dict[str, Path] = field(default_factory=dict)
+
+    @property
+    def row_id(self) -> str:
+        return self.name if self.kind in ("baseline", "upper_bound") else f"{self.name}__{model_slug(self.model)}__r{self.rep}"
+
+
+def _read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(r) for r in path.read_text("utf-8").splitlines() if r.strip()] if path.exists() else []
+
+
+def collect_agent_row(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]]) -> Row:
+    """Read every listed photo of a cell. A record is used only if its key matches the cell.
+
+    Records of another config_hash in the same path are not mixed in: the photo
+    is treated as having no record (missing) and counted in meta["foreign_records"].
+    """
+    row = Row(cell.condition, "ablation" if cell.ablation else "agent", cell.model_id, cell.rep, list(refs), {})
+    hashes, foreign = Counter(), 0
+    for pid, lines in refs.items():
+        pdir = photo_dir(manifest["out"], cell.condition, cell.model_id, cell.engine, cell.rep, pid)
+        row.pdirs[pid] = pdir
+        try:
+            rec = read_record(pdir)
+        except (json.JSONDecodeError, OSError):
+            rec = None
+        if rec is not None:
+            k = rec.get("key") or {}
+            expect = {"condition": cell.condition, "model": cell.model_id, "engine": cell.engine,
+                      "rep": cell.rep, "photo_id": pid}
+            if any(k.get(f) != v for f, v in expect.items()):
+                foreign, rec = foreign + 1, None
+            else:
+                hashes[k.get("config_hash")] += 1
+        row.records[pid] = rec
+        if rec is None:
+            continue
+        if rec.get("engine_settings"):
+            row.engine_settings.append(rec["engine_settings"])
+        sub = rec.get("submission") or {}
+        row.choices[pid] = str(sub.get("plan") or sub.get("kind") or rec.get("status"))
+        valid = {l.line_id for l in lines}
+        n_suspect = len(set(sub.get("suspect_line_ids") or []))
+        for r in _read_jsonl(pdir / "lines.jsonl"):
+            if r.get("line_id") in valid:
+                row.preds[r["line_id"]] = r.get("pred") or ""
+                if r.get("suspect") and not sub.get("suspect_line_ids"):
+                    n_suspect += 1
+        if n_suspect:
+            row.suspect[pid] = n_suspect
+    row.meta = {"config_hashes": dict(hashes), "foreign_records": foreign}
+    return row
+
+
+def collect_baseline_row(manifest: dict, method: str, refs: dict[str, list[bmod.Line]], kind: str) -> Row | None:
+    out = baseline_dir(manifest, method)
+    if not (out / "metrics.json").exists():
+        return None
+    meta = json.loads((out / "metrics.json").read_text("utf-8")).get("meta", {})
+    rows = _read_jsonl(out / "lines.jsonl")
+    have = {r["photo_id"] for r in rows}
+    outside = have - set(refs)
+    if outside:
+        print(f"warning: {method} has {len(outside)} photos outside the photo list; excluded from the report")
+        return None
+    photos = [p for p in refs if p in have] if have < set(refs) else list(refs)
+    model = "original paper setting" if method == "agenticir" else "−"
+    row = Row(method, kind, model, None, photos, {}, meta=meta, subset=len(photos) < len(refs))
+    for r in rows:
+        row.preds[r["line_id"]] = r.get("pred") or ""
+        row.choices[r["photo_id"]] = str(r.get("choice") or r.get("plan") or method)
+    if meta.get("engine_settings"):
+        row.engine_settings.append(meta["engine_settings"])
+    return row
+
+
+def collect_rows(manifest: dict, refs: dict[str, list[bmod.Line]], main_model: str | None = None) -> list[Row]:
     rows = []
-    full = {}
-    for engine in manifest["engines"]:
-        for run in manifest["runs"]:
-            path = run_dir(manifest, engine, run["name"]) / "metrics.json"
-            if not path.exists():
-                continue
-            mt = json.loads(path.read_text("utf-8"))
-            meta = mt.get("meta", {})
-            n_photos = meta.get("n_photos") or 0
-            split = meta.get("split", manifest["split"])
-            if split not in full:
-                root = manifest.get("root", "data/b-mod")
-                full[split] = len(bmod.group_by_photo(bmod.load_split(root, split)))
-            row = {
-                "engine": engine, "run": run["name"], "kind": run["kind"],
-                "ablation": bool(run.get("ablation")), "upper_bound": bool(meta.get("uses_ground_truth")),
-                "n_photos": n_photos, "n_lines": mt["all"]["n_lines"],
-                "subset": n_photos < full[split],
-                "ocr_per_photo": meta.get("ocr_calls", 0) / n_photos if n_photos else 0.0,
-                "vlm_per_photo": meta.get("vlm_calls", 0) / n_photos if n_photos else 0.0,
-                "sec_per_photo": meta.get("seconds", 0.0) / n_photos if n_photos else 0.0,
-                "engine_settings": meta.get("engine_settings"),
-            }
-            for d in DIFFS:
-                if d in mt:
-                    row[f"cer_{d}"], row[f"wer_{d}"] = mt[d]["cer"], mt[d]["wer"]
-            rows.append(row)
+    for method in manifest["baselines"].get("methods", []):
+        r = collect_baseline_row(manifest, method, refs, "baseline")
+        rows += [r] if r else []
+    for cell in expand_cells(manifest, main_model):
+        if cell.model_id:
+            rows.append(collect_agent_row(manifest, cell, refs))
+    for method in manifest["baselines"].get("upper_bound", []):
+        r = collect_baseline_row(manifest, method, refs, "upper_bound")
+        rows += [r] if r else []
     return rows
 
 
-def _fmt(v) -> str:
+# --- scoring and statistics ----------------------------------------------
+
+def score_row(row: Row, refs: dict[str, list[bmod.Line]]) -> dict:
+    items = ((l.line_id, l.difficulty, l.text) for p in row.photos for l in refs[p])
+    return score_corpus(items, row.preds).as_dict()
+
+
+def photo_errors(row: Row, refs: dict[str, list[bmod.Line]]) -> dict[str, tuple[int, int, int, int]]:
+    """photo_id -> (char errors, gt chars, word errors, gt words); missing lines are deletions."""
+    out = {}
+    for p in row.photos:
+        ce = nc = we = nw = 0
+        for l in refs[p]:
+            s = score_line(row.preds.get(l.line_id, ""), l.text)
+            ce, nc, we, nw = ce + s.char_errors, nc + s.n_chars, we + s.word_errors, nw + s.n_words
+        out[p] = (ce, nc, we, nw)
+    return out
+
+
+def status_summary(row: Row) -> dict:
+    """Submission statuses over the listed photos; photos without a record are `missing`."""
+    c = Counter((rec or {}).get("status", "missing") if rec else "missing" for rec in row.records.values())
+    n = len(row.photos)
+    final_err = sum(1 for rec in row.records.values()
+                    if rec and rec.get("status") == "error" and (rec.get("run_attempts") or 1) >= MAX_RUN_ATTEMPTS)
+    return {"n_photos": n, **{s: c.get(s, 0) for s in (*STATUSES, "missing")},
+            "final_errors": final_err, "submission_rate": c.get("submitted", 0) / n if n else 0.0,
+            "suspect_photos": len(row.suspect), "suspect_lines": sum(row.suspect.values())}
+
+
+def _mean_known(vals: list) -> tuple[float | None, int]:
+    known = [float(v) for v in vals if v is not None]
+    return (float(np.mean(known)) if known else None), len(known)
+
+
+def cost_summary(row: Row) -> dict:
+    """Per-photo means over every record of the row (failed tasks included).
+
+    Units: turns and llm_calls per photo task; tokens summed over all model
+    requests of the task as the framework reports them, prompt tokens include
+    cached ones and `cached_prompt` is reported separately (None = not
+    reported by the framework); wall_time_s is the runner's task time; OCR calls
+    are line OCRs split into search (ACI judgement) and grade (final scoring).
+    Each mean states how many records reported the value.
+    """
+    recs = [r for r in row.records.values() if r]
+    tok = [r.get("tokens") or {} for r in recs]
+    ocr = [r.get("ocr_calls") or {} for r in recs]
+    out = {"n_records": len(recs)}
+    for name, vals in (("turns", [r.get("turns") for r in recs]),
+                       ("prompt_tokens", [t.get("prompt") for t in tok]),
+                       ("completion_tokens", [t.get("completion") for t in tok]),
+                       ("cached_prompt_tokens", [t.get("cached_prompt") for t in tok]),
+                       ("wall_time_s", [r.get("wall_time_s") for r in recs]),
+                       ("llm_calls", [r.get("llm_calls") for r in recs]),
+                       ("ocr_search", [o.get("search") for o in ocr]),
+                       ("ocr_grade", [o.get("grade") for o in ocr])):
+        out[name], out[f"{name}_n"] = _mean_known(vals)
+        out[f"{name}_total"] = float(sum(v for v in vals if v is not None))
+    return out
+
+
+def holm(pvalues: list[float]) -> list[float]:
+    order = sorted(range(len(pvalues)), key=lambda i: pvalues[i])
+    adj, running = [0.0] * len(pvalues), 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (len(pvalues) - rank) * pvalues[i]))
+        adj[i] = running
+    return adj
+
+
+def paired_test(a: dict[str, tuple], b: dict[str, tuple], n_boot: int = 10000, seed: int = 0) -> dict:
+    """Photo-paired comparison of method A against B on their common photos.
+
+    Wilcoxon signed-rank (two-sided, zero differences dropped) on per-photo CER
+    differences, and a paired photo bootstrap (percentile 95% CI) of the corpus
+    CER/WER difference A - B. The bootstrap recomputes C6 corpus rates on each
+    resample, so it complements, not replaces, the corpus CER/WER.
+    """
+    from scipy.stats import wilcoxon
+
+    pids = sorted(set(a) & set(b))
+    if not pids:
+        return {"n_photos": 0}
+    A, B = np.array([a[p] for p in pids], float), np.array([b[p] for p in pids], float)
+
+    def rate(m, e, n):
+        return np.divide(m[..., e], m[..., n], out=np.zeros(m.shape[:-1]), where=m[..., n] > 0)
+
+    d = rate(A, 0, 1) - rate(B, 0, 1)
+    if np.all(d == 0):
+        stat, p = 0.0, 1.0
+    else:
+        res = wilcoxon(d, zero_method="wilcox", alternative="two-sided")
+        stat, p = float(res.statistic), float(res.pvalue)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(pids), (n_boot, len(pids)))
+    out = {"n_photos": len(pids), "better": int((d < 0).sum()), "worse": int((d > 0).sum()),
+           "tie": int((d == 0).sum()), "mean_photo_cer_diff": float(d.mean()),
+           "wilcoxon_stat": stat, "wilcoxon_p": p, "n_boot": n_boot, "boot_seed": seed}
+    for name, e, n in (("cer", 0, 1), ("wer", 2, 3)):
+        sa, sb = A[idx].sum(1), B[idx].sum(1)
+        delta = (np.divide(sa[:, e], sa[:, n], out=np.zeros(n_boot), where=sa[:, n] > 0)
+                 - np.divide(sb[:, e], sb[:, n], out=np.zeros(n_boot), where=sb[:, n] > 0))
+        ta, tb = A.sum(0), B.sum(0)
+        out[f"{name}_diff"] = (ta[e] / ta[n] if ta[n] else 0.0) - (tb[e] / tb[n] if tb[n] else 0.0)
+        out[f"{name}_ci95"] = [float(np.percentile(delta, 2.5)), float(np.percentile(delta, 97.5))]
+    return out
+
+
+def comparison_pairs(manifest: dict, rows: list[Row]) -> list[tuple[Row, Row]]:
+    """Each main-table row vs the reference (none), and the manifest's ± OCR-ACI pairs per model and rep."""
+    ref = next((r for r in rows if r.kind == "baseline" and r.name == manifest["reference"]), None)
+    pairs = []
+    if ref is not None and not ref.subset:
+        pairs += [(r, ref) for r in rows if r.kind in ("baseline", "agent") and r is not ref and not r.subset]
+    agents = {(r.name, r.model, r.rep): r for r in rows if r.kind in ("agent", "ablation")}
+    for a_name, b_name in manifest["comparisons"]:
+        for (n, mdl, rep), r in agents.items():
+            if n == a_name and (b_name, mdl, rep) in agents:
+                pairs.append((r, agents[(b_name, mdl, rep)]))
+    return pairs
+
+
+# --- report --------------------------------------------------------------
+
+def _pct(v) -> str:
     return f"{v:.2%}" if isinstance(v, float) else "–"
 
 
-def render_report(rows: list[dict]) -> str:
-    out = ["# Experiment report", ""]
-    for engine in sorted({r["engine"] for r in rows}):
-        er = [r for r in rows if r["engine"] == engine]
-        settings = {json.dumps(r["engine_settings"], sort_keys=True) for r in er if r["engine_settings"]}
-        out += [f"## {engine}", ""]
-        if len(settings) > 1:
-            out += ["**Warning: runs used different OCR settings; comparison is not valid (C3).**", ""]
-        for title, sel in (("RQ1: methods", lambda r: not r["ablation"] and not r["upper_bound"]),
-                           ("Ablations", lambda r: r["ablation"]),
-                           ("Upper bound (uses ground truth)", lambda r: r["upper_bound"])):
-            part = [r for r in er if sel(r)]
-            if not part:
-                continue
-            out += [f"### {title}", "", "| run | photos | " + " | ".join(f"CER {d}" for d in DIFFS) + " | WER all |",
-                    "| --- | --- | " + " | ".join("---" for _ in DIFFS) + " | --- |"]
-            for r in part:
-                tag = " (subset)" if r["subset"] else ""
-                out.append(f"| {r['run']}{tag} | {r['n_photos']} | "
-                           + " | ".join(_fmt(r.get(f"cer_{d}")) for d in DIFFS) + f" | {_fmt(r.get('wer_all'))} |")
-            out.append("")
-        out += ["### Cost per photo", "", "| run | OCR calls | VLM calls | seconds |", "| --- | --- | --- | --- |"]
-        out += [f"| {r['run']} | {r['ocr_per_photo']:.1f} | {r['vlm_per_photo']:.1f} | {r['sec_per_photo']:.2f} |" for r in er]
+def _num(v, nd=1) -> str:
+    return "n/a" if v is None else f"{v:.{nd}f}"
+
+
+def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Row], n_boot: int = 10000) -> dict:
+    out = {"split": manifest["split"], "photo_list": str(manifest["photos"]), "n_photos": len(refs),
+           "seed": (manifest.get("photo_selection") or {}).get("seed"), "engine": manifest["engine"],
+           "rows": [], "paired": [],
+           "paired_method": "Wilcoxon signed-rank on per-photo CER differences (two-sided, zeros dropped, "
+                            "Holm-adjusted over all listed comparisons) + paired photo bootstrap "
+                            f"({n_boot} resamples, seed 0) 95% percentile CI of the corpus CER/WER difference"}
+    settings = {json.dumps(s, sort_keys=True) for r in rows for s in r.engine_settings}
+    out["ocr_settings_differ"] = len(settings) > 1
+    errs = {}
+    for r in rows:
+        d = {"row_id": r.row_id, "name": r.name, "label": LABELS.get(r.name, r.name), "kind": r.kind,
+             "model": r.model, "rep": r.rep, "n_photos": len(r.photos), "subset": r.subset,
+             "metrics": score_row(r, refs)}
+        if r.kind in ("agent", "ablation"):
+            d["status"] = status_summary(r)
+            d["cost"] = cost_summary(r)
+            d["config_hashes"] = r.meta.get("config_hashes")
+            d["foreign_records"] = r.meta.get("foreign_records")
+        else:
+            n = max(len(r.photos), 1)
+            d["cost"] = {"ocr_per_photo": r.meta.get("ocr_calls", 0) / n, "sec_per_photo": r.meta.get("seconds", 0.0) / n}
+        out["rows"].append(d)
+        errs[id(r)] = photo_errors(r, refs)
+    pairs = comparison_pairs(manifest, rows)
+    tests = [paired_test(errs[id(a)], errs[id(b)], n_boot) for a, b in pairs]
+    adj = holm([t.get("wilcoxon_p", 1.0) for t in tests]) if tests else []
+    for (a, b), t, p in zip(pairs, tests, adj):
+        out["paired"].append({"a": a.row_id, "b": b.row_id, **t, "wilcoxon_p_holm": p})
+    return out
+
+
+def render_report(rep: dict) -> str:
+    out = ["# Experiment report", "",
+           f"B-MOD {rep['split']}, {rep['n_photos']} photos ({rep['photo_list']}, seed {rep['seed']}), "
+           f"engine {rep['engine']}, one run per condition and model.", ""]
+    if rep["ocr_settings_differ"]:
+        out += ["**Warning: rows used different OCR settings; comparison is not valid (C3).**", ""]
+    for r in rep["rows"]:
+        if len(r.get("config_hashes") or {}) > 1:
+            out += [f"**Warning: {r['row_id']} mixes config_hash values {r['config_hashes']}; "
+                    "its photos did not run under one setting.**", ""]
+    hdr = "| method | model | photos | " + " | ".join(f"CER {d}" for d in DIFFS) + " | WER all | submitted |"
+    sep = "| --- | --- | --- | " + " | ".join("---" for _ in DIFFS) + " | --- | --- |"
+    sections = (("Main table", ("baseline", "agent")), ("Ablations", ("ablation",)),
+                ("Upper bound (uses ground truth, not part of the main table)", ("upper_bound",)))
+    for title, kinds in sections:
+        part = [r for r in rep["rows"] if r["kind"] in kinds]
+        if not part:
+            continue
+        out += [f"## {title}", "", hdr, sep]
+        for r in part:
+            if not r["subset"]:
+                tag = ""
+            elif r["kind"] == "upper_bound":  # Oracle runs on its own fixed subset (design 6), not a preliminary row
+                tag = f" ({r['n_photos']} of {rep['n_photos']} listed photos)"
+            else:
+                tag = " (subset)"
+            m = r["metrics"]
+            sub = _pct(r["status"]["submission_rate"]) if "status" in r else "−"
+            rep_tag = f" r{r['rep']}" if r["rep"] not in (None, 0) else ""
+            out.append(f"| {r['label']}{tag}{rep_tag} | {r['model']} | {r['n_photos']} | "
+                       + " | ".join(_pct(m.get(d, {}).get("cer")) for d in DIFFS)
+                       + f" | {_pct(m['all']['wer'])} | {sub} |")
         out.append("")
-    if any(r["subset"] for r in rows):
-        out += ["(subset) = run on part of the test split; treat as preliminary, not as the main result.", ""]
+    agents = [r for r in rep["rows"] if "status" in r]
+    if agents:
+        out += ["## Task outcomes (denominator: listed photos)", "",
+                "| row | submitted | not submitted | turn limit | time limit | error (final) | no record | suspect photos (lines) |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in agents:
+            s = r["status"]
+            out.append(f"| {r['row_id']} | {s['submitted']} ({_pct(s['submission_rate'])}) | {s['not_submitted']} | "
+                       f"{s['turn_limit']} | {s['time_limit']} | {s['error']} ({s['final_errors']}) | {s['missing']} | "
+                       f"{s['suspect_photos']} ({s['suspect_lines']}) |")
+        out += ["", "Unsubmitted, limit, error and missing photos are scored with every line deleted (C6). "
+                "Suspect submissions are scored and listed separately for manual review.", "",
+                "## Cost per photo task (failed tasks included)", "",
+                "| row | records | turns | prompt tok | cached prompt tok | completion tok | LLM calls | OCR search | OCR grade | seconds |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in agents:
+            c = r["cost"]
+            cached = f"{_num(c['cached_prompt_tokens'], 0)} ({c['cached_prompt_tokens_n']}/{c['n_records']})"
+            out.append(f"| {r['row_id']} | {c['n_records']} | {_num(c['turns'])} | {_num(c['prompt_tokens'], 0)} | "
+                       f"{cached} | {_num(c['completion_tokens'], 0)} | {_num(c['llm_calls'])} | "
+                       f"{_num(c['ocr_search'])} | {_num(c['ocr_grade'])} | {_num(c['wall_time_s'])} |")
+        out += ["", "Prompt tokens include cached tokens; cached counts are shown with the number of records that "
+                "reported them. Seconds are the runner's task wall time.", ""]
+    base = [r for r in rep["rows"] if "status" not in r]
+    if base:
+        out += ["## Cost per photo (comparison methods)", "", "| method | OCR calls | seconds |", "| --- | --- | --- |"]
+        out += [f"| {r['label']} | {r['cost']['ocr_per_photo']:.1f} | {r['cost']['sec_per_photo']:.2f} |" for r in base]
+        out.append("")
+    if rep["paired"]:
+        out += ["## Paired comparisons (same photos)", "", rep["paired_method"] + ".", "",
+                "| A | B | photos | ΔCER (95% CI) | ΔWER (95% CI) | better/worse/tie | p | p (Holm) |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for t in rep["paired"]:
+            if not t["n_photos"]:
+                continue
+            ci = lambda k: f"{t[k + '_diff']:+.2%} [{t[k + '_ci95'][0]:+.2%}, {t[k + '_ci95'][1]:+.2%}]"
+            out.append(f"| {t['a']} | {t['b']} | {t['n_photos']} | {ci('cer')} | {ci('wer')} | "
+                       f"{t['better']}/{t['worse']}/{t['tie']} | {t['wilcoxon_p']:.3g} | {t['wilcoxon_p_holm']:.3g} |")
+        out.append("")
+    if any(r["subset"] and r["kind"] != "upper_bound" for r in rep["rows"]):
+        out += ["(subset) = run on fewer photos than the photo list; preliminary, not part of the main result.", ""]
     return "\n".join(out)
 
 
-def cmd_report(a: argparse.Namespace) -> None:
+def _setup(a: argparse.Namespace):
     m = load_manifest(a.manifest)
-    rows = collect(m)
+    photos = read_photo_list(m["photos"])
+    refs = reference_lines(m["root"], m["split"], photos)
+    return m, refs
+
+
+def cmd_report(a: argparse.Namespace) -> dict:
+    m, refs = _setup(a)
+    rows = collect_rows(m, refs, getattr(a, "main_model", None))
     if not rows:
-        raise SystemExit(f"no finished runs under {m['out']}")
-    out = Path(m["out"])
+        raise SystemExit("no results to report")
+    rep = build_report(m, refs, rows, a.n_boot)
+    out = Path(m["report_out"])
     out.mkdir(parents=True, exist_ok=True)
-    keys = sorted({k for r in rows for k in r if k != "engine_settings"})
-    with open(out / "results.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
+    (out / "report.json").write_text(json.dumps(rep, indent=1), "utf-8")
+    flat = []
+    for r in rep["rows"]:
+        f = {k: r[k] for k in ("row_id", "name", "kind", "model", "rep", "n_photos", "subset")}
+        for d in DIFFS:
+            if d in r["metrics"]:
+                f[f"cer_{d}"], f[f"wer_{d}"], f[f"missing_{d}"] = (r["metrics"][d]["cer"], r["metrics"][d]["wer"],
+                                                                   r["metrics"][d]["n_missing"])
+        f.update({f"status_{k}": v for k, v in (r.get("status") or {}).items()})
+        f.update({f"cost_{k}": v for k, v in r["cost"].items()})
+        flat.append(f)
+    keys = list(dict.fromkeys(k for f in flat for k in f))
+    with open(out / "results.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=keys)
         w.writeheader()
-        w.writerows(rows)
-    text = render_report(rows)
+        w.writerows(flat)
+    text = render_report(rep)
     (out / "report.md").write_text(text, "utf-8")
     print(text)
+    return rep
 
 
 # --- failure analysis ----------------------------------------------------
 
-def photo_cer(lines_jsonl: Path) -> dict[str, dict]:
-    acc: dict[str, dict] = defaultdict(lambda: {"e": 0, "n": 0, "diff": Counter(), "choice": None})
-    for row in map(json.loads, lines_jsonl.read_text("utf-8").splitlines()):
-        a = acc[row["photo_id"]]
-        a["e"] += row["char_errors"]
-        a["n"] += row["n_chars"]
-        a["diff"][row["difficulty"]] += 1
-        a["choice"] = row.get("plan") or row.get("choice")
-    return {p: {"cer": a["e"] / a["n"] if a["n"] else 0.0, "difficulty": a["diff"].most_common(1)[0][0],
-                "choice": a["choice"], "n_chars": a["n"]} for p, a in acc.items()}
+def dominant_difficulty(lines: list[bmod.Line]) -> str:
+    return Counter(l.difficulty for l in lines).most_common(1)[0][0]
 
 
-def failures(base: dict[str, dict], method: dict[str, dict], margin: float = 0.0) -> list[dict]:
-    """Photos where the method's CER exceeds the unprocessed CER by more than `margin`."""
-    rows = []
-    for p, r in method.items():
-        if p in base and r["cer"] > base[p]["cer"] + margin:
-            rows.append({"photo_id": p, "difficulty": r["difficulty"], "choice": r["choice"],
-                         "cer_none": base[p]["cer"], "cer_method": r["cer"], "delta": r["cer"] - base[p]["cer"]})
-    return sorted(rows, key=lambda x: -x["delta"])
+def attempts_summary(pdir: Path) -> str:
+    """ACI rows: the filter / judgement-score history ("attempt plan status score; ...")."""
+    rows = _read_jsonl(pdir / "attempts.jsonl")
+    return "; ".join(f"{r.get('attempt')} {r.get('plan')} {r.get('status')} {r.get('score')}" for r in rows)
 
 
-def cmd_failures(a: argparse.Namespace) -> None:
-    m = load_manifest(a.manifest)
+def failures(base: dict[str, tuple], method: dict[str, tuple], margin: float = 0.0) -> list[dict]:
+    """Photos where the method's CER exceeds the reference CER by more than `margin`."""
+    def cer(t):
+        return t[0] / t[1] if t[1] else 0.0
+    out = []
+    for p, t in method.items():
+        if p in base and cer(t) > cer(base[p]) + margin:
+            out.append({"photo_id": p, "cer_none": cer(base[p]), "cer_method": cer(t), "delta": cer(t) - cer(base[p])})
+    return sorted(out, key=lambda x: -x["delta"])
+
+
+def failure_rows(row: Row, ref_row: Row, refs, margin: float = 0.0) -> tuple[list[dict], dict]:
+    base, meth = photo_errors(ref_row, refs), photo_errors(row, refs)
+    rows = failures(base, meth, margin)
+    for f in rows:
+        p = f["photo_id"]
+        rec = row.records.get(p)
+        f.update(difficulty=dominant_difficulty(refs[p]),
+                 status=(rec or {}).get("status", "missing") if row.kind in ("agent", "ablation") else "baseline",
+                 choice=row.choices.get(p, "−"), suspect_lines=row.suspect.get(p, 0),
+                 history=attempts_summary(row.pdirs[p]) if p in row.pdirs else "")
+    cer = lambda t: t[0] / t[1] if t[1] else 0.0
+    common = [p for p in meth if p in base]
+    summary = {"row": row.row_id, "photos": len(common), "worse": len(rows),
+               "better": sum(cer(meth[p]) < cer(base[p]) for p in common),
+               "worse_failed_tasks": sum(f["status"] not in ("submitted", "baseline") for f in rows),
+               "worse_by_difficulty": dict(Counter(f["difficulty"] for f in rows)),
+               "worse_by_status": dict(Counter(f["status"] for f in rows)),
+               "worse_by_choice": dict(Counter(f["choice"] for f in rows).most_common(5))}
+    return rows, summary
+
+
+FAILURE_FIELDS = ["photo_id", "difficulty", "status", "choice", "suspect_lines", "cer_none", "cer_method", "delta", "history"]
+
+
+def cmd_failures(a: argparse.Namespace) -> list[dict]:
+    m, refs = _setup(a)
+    rows = collect_rows(m, refs, getattr(a, "main_model", None))
+    ref = next((r for r in rows if r.kind == "baseline" and r.name == a.reference), None)
+    if ref is None:
+        raise SystemExit(f"reference run {a.reference!r} missing under {m['baselines'].get('out')}")
+    out = Path(m["report_out"]) / "failures"
+    out.mkdir(parents=True, exist_ok=True)
     summary = []
-    for engine in m["engines"]:
-        base_path = run_dir(m, engine, a.reference) / "lines.jsonl"
-        if not base_path.exists():
-            print(f"{engine}: reference run {a.reference!r} missing, skipped")
+    for r in rows:
+        if r is ref or r.kind == "upper_bound":
             continue
-        base = photo_cer(base_path)
-        for run in m["runs"]:
-            path = run_dir(m, engine, run["name"]) / "lines.jsonl"
-            if run["name"] == a.reference or not path.exists() or run_dir(m, engine, run["name"]).name == "oracle":
-                continue
-            method = photo_cer(path)
-            rows = failures(base, method, a.margin)
-            out = run_dir(m, engine, run["name"]) / "failures.csv"
-            with open(out, "w", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=["photo_id", "difficulty", "choice", "cer_none", "cer_method", "delta"])
-                w.writeheader()
-                w.writerows(rows)
-            common = [p for p in method if p in base]
-            summary.append({
-                "engine": engine, "run": run["name"], "photos": len(common), "worse": len(rows),
-                "better": sum(method[p]["cer"] < base[p]["cer"] for p in common),
-                "worse_by_difficulty": dict(Counter(r["difficulty"] for r in rows)),
-                "worse_by_choice": dict(Counter(r["choice"] for r in rows).most_common(5)),
-            })
-    for s in summary:
-        print(f"{s['engine']:<10}{s['run']:<22}photos {s['photos']:>4}  better {s['better']:>4}  worse {s['worse']:>4}  "
-              f"by difficulty {s['worse_by_difficulty']}  top choices {s['worse_by_choice']}")
-    Path(m["out"]).mkdir(parents=True, exist_ok=True)
-    (Path(m["out"]) / "failures_summary.json").write_text(json.dumps(summary, indent=2), "utf-8")
+        fr, s = failure_rows(r, ref, refs, a.margin)
+        with open(out / f"{r.row_id}.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=FAILURE_FIELDS)
+            w.writeheader()
+            w.writerows(fr)
+        summary.append(s)
+        print(f"{s['row']:<40}photos {s['photos']:>4}  better {s['better']:>4}  worse {s['worse']:>4} "
+              f"(failed tasks {s['worse_failed_tasks']})  by difficulty {s['worse_by_difficulty']}  "
+              f"top choices {s['worse_by_choice']}")
+    (out / "failures_summary.json").write_text(json.dumps(summary, indent=2), "utf-8")
+    return summary
 
 
-# --- RQ2: frozen signals vs. true error on the test split -----------------
+# --- RQ2: frozen signals vs. true error on the test photos ---------------
+
+def _average_ranks(x) -> np.ndarray:
+    """Ranks 1..n with ties given their average rank."""
+    x = np.asarray(x, float)
+    order = np.argsort(x, kind="mergesort")
+    ranks = np.empty(len(x))
+    xs = x[order]
+    i = 0
+    while i < len(x):
+        j = i
+        while j + 1 < len(x) and xs[j + 1] == xs[i]:
+            j += 1
+        ranks[order[i:j + 1]] = (i + j) / 2 + 1
+        i = j + 1
+    return ranks
+
 
 def spearman(x: list[float], y: list[float]) -> float:
+    """Spearman rho with average ranks for ties; NaN if either side is constant."""
     if len(x) < 2:
         return float("nan")
-    rx, ry = np.argsort(np.argsort(x)), np.argsort(np.argsort(y))
-    c = np.corrcoef(rx, ry)[0, 1]
-    return float(c) if np.isfinite(c) else float("nan")
+    rx, ry = _average_ranks(x), _average_ranks(y)
+    if rx.std() == 0 or ry.std() == 0:
+        return float("nan")
+    return float(np.corrcoef(rx, ry)[0, 1])
 
 
 def rq2_analysis(records: list[dict], cfg: sig.ScoreConfig, difficulty: dict[str, str]) -> dict:
@@ -249,57 +990,87 @@ def rq2_analysis(records: list[dict], cfg: sig.ScoreConfig, difficulty: dict[str
         out[name] = {"n_photos": len(g), "pairwise_agreement": agree, "n_pairs": pairs,
                      "keep_balanced_accuracy": calibrate.keep_decision_accuracy(g, cfg),
                      "mean_within_photo_spearman": float(np.mean(rhos)) if rhos else float("nan"),
+                     "n_photos_with_spearman": len(rhos),
                      **{f"cer_{k}": v for k, v in calibrate.selection_cer(g, cfg).items()}}
     return out
 
 
 def cmd_rq2(a: argparse.Namespace) -> None:
-    cfg_path = Path(a.judgment or f"config/judgment/{a.engine}.yaml")
+    m = load_manifest(a.manifest)
+    photos = read_photo_list(m["photos"])
+    check_photo_list(m, photos)
+    sel = m["photo_selection"]
+    max_photos = a.max_photos or sel["max_photos"]
+    subset = max_photos < len(photos)
+    engine = m["engine"]
+    cfg_path = Path(a.judgment or m["judgment"])
     if not cfg_path.exists():
         raise SystemExit(f"{cfg_path} not found; calibrate on train first")
     cfg = sig.ScoreConfig.load(cfg_path)  # frozen; read only
-    out = Path(a.out or f"trajectories/experiments/rq2/{a.engine}")
+    out = Path(a.out or Path(m["report_out"]) / "rq2" / engine)
     records = (calibrate.load_records(out / "records.jsonl") if a.reuse and (out / "records.jsonl").exists()
-               else calibrate.collect_records(a.root, a.split, a.engine, list(calibrate.DEFAULT_PLANS),
-                                              a.max_photos, a.seed, out))
-    lines = bmod.select_photos(bmod.load_split(a.root, a.split), a.max_photos, a.seed)
-    dom = {p: Counter(l.difficulty for l in g).most_common(1)[0][0] for p, g in bmod.group_by_photo(lines).items()}
-    result = {"engine": a.engine, "split": a.split, "max_photos": a.max_photos, "judgment": str(cfg_path),
-              "score_config": cfg.__dict__, "by_dominant_difficulty": rq2_analysis(records, cfg, dom)}
+               else calibrate.collect_records(m["root"], m["split"], engine, list(calibrate.DEFAULT_PLANS),
+                                              max_photos, sel["seed"], out))
+    used = {r["photo_id"] for r in records}
+    if not used <= set(photos):
+        raise SystemExit(f"{out}/records.jsonl holds photos outside {m['photos']}; use a new --out")
+    refs = reference_lines(m["root"], m["split"], [p for p in photos if p in used])
+    dom = {p: dominant_difficulty(g) for p, g in refs.items()}
+    result = {"engine": engine, "split": m["split"], "photo_list": str(m["photos"]), "seed": sel["seed"],
+              "n_photos": len(used), "subset": subset, "judgment": str(cfg_path), "score_config": cfg.__dict__,
+              "candidate_plans": list(calibrate.DEFAULT_PLANS), "grouping": "dominant difficulty of the photo's lines",
+              "by_dominant_difficulty": rq2_analysis(records, cfg, dom)}
     (out / "rq2.json").write_text(json.dumps(result, indent=2), "utf-8")
+    if subset:
+        print(f"note: {len(used)} of {len(photos)} listed photos; preliminary, not the main RQ2 result")
     print(f"{'group':<8}{'photos':>7}{'agree':>8}{'pairs':>7}{'keepBA':>8}{'rho':>7}{'CER none':>10}{'CER sel':>9}{'CER orc':>9}")
     for g, r in result["by_dominant_difficulty"].items():
         print(f"{g:<8}{r['n_photos']:>7}{r['pairwise_agreement']:>8.3f}{r['n_pairs']:>7}{r['keep_balanced_accuracy']:>8.3f}"
               f"{r['mean_within_photo_spearman']:>7.3f}{r['cer_none']:>10.2%}{r['cer_selected']:>9.2%}{r['cer_oracle']:>9.2%}")
 
 
+def cmd_photos(a: argparse.Namespace) -> None:
+    ids = select_photo_ids(a.root, a.split, a.max_photos, a.seed)
+    write_photo_list(a.out, ids)
+    print(f"{len(ids)} photos -> {a.out}")
+
+
 def add_parser(sub) -> None:
-    e = sub.add_parser("experiment", help="batch runs and analysis")
+    e = sub.add_parser("experiment", help="experiment matrix, resume and analysis")
     es = e.add_subparsers(dest="experiment_cmd", required=True)
 
-    r = es.add_parser("run", help="run every engine x method in a manifest (skips finished runs)")
+    ph = es.add_parser("photos", help="write the common photo list (select_photos order)")
+    ph.add_argument("--root", default="data/b-mod")
+    ph.add_argument("--split", default="valid", choices=bmod.SPLITS)
+    ph.add_argument("--max-photos", type=int, default=200)
+    ph.add_argument("--seed", type=int, default=0)
+    ph.add_argument("--out", default="config/experiments/valid200_seed0.txt")
+    ph.set_defaults(func=cmd_photos)
+
+    r = es.add_parser("run", help="run or resume every condition x model x rep and the comparison methods")
     r.add_argument("--manifest", default="config/experiments/main.yaml")
-    r.add_argument("--only", nargs="+", help="run names to include")
-    r.add_argument("--force", action="store_true")
+    r.add_argument("--only", nargs="+", help="condition or baseline method names to include")
+    r.add_argument("--main-model", help="model ID for the `main` role (until design 7 records the choice)")
+    r.add_argument("--dry-run", action="store_true", help="show resume actions without running")
     r.set_defaults(func=cmd_run)
 
-    p = es.add_parser("report", help="RQ1, ablation, upper-bound and cost tables")
+    p = es.add_parser("report", help="main table, task outcomes, cost and paired tests")
     p.add_argument("--manifest", default="config/experiments/main.yaml")
+    p.add_argument("--main-model")
+    p.add_argument("--n-boot", type=int, default=10000)
     p.set_defaults(func=cmd_report)
 
-    f = es.add_parser("failures", help="photos where a method is worse than the reference run")
+    f = es.add_parser("failures", help="photos where a row is worse than the reference method")
     f.add_argument("--manifest", default="config/experiments/main.yaml")
+    f.add_argument("--main-model")
     f.add_argument("--reference", default="none")
     f.add_argument("--margin", type=float, default=0.0)
     f.set_defaults(func=cmd_failures)
 
-    q = es.add_parser("rq2", help="frozen judgement signals vs. true CER on the test split")
-    q.add_argument("--root", default="data/b-mod")
-    q.add_argument("--split", default="valid", choices=bmod.SPLITS)
-    q.add_argument("--engine", default="easyocr", choices=["easyocr", "tesseract"])
+    q = es.add_parser("rq2", help="frozen judgement signals vs. true CER on the listed photos")
+    q.add_argument("--manifest", default="config/experiments/main.yaml")
     q.add_argument("--judgment")
-    q.add_argument("--max-photos", type=int, default=100)
-    q.add_argument("--seed", type=int, default=0)
+    q.add_argument("--max-photos", type=int, help="fewer photos than the list = preliminary subset")
     q.add_argument("--reuse", action="store_true", help="reuse records.jsonl from a previous rq2 run")
     q.add_argument("--out")
     q.set_defaults(func=cmd_rq2)

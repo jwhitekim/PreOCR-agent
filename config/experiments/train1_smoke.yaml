@@ -1,0 +1,42 @@
+# Integration smoke check on one train photo (not a test result). Same structure
+# as main.yaml with a separate output root, so smoke records never mix with the
+# main experiment. Pass the local model with --main-model.
+split: train
+root: data/b-mod
+photos: config/experiments/train1_seed0.txt
+photo_selection: {max_photos: 1, seed: 0}
+engine: easyocr
+reps: [0]
+out: trajectories/W3/smoke/runs
+report_out: trajectories/W3/smoke/report
+
+judgment: config/judgment/easyocr.yaml
+task: config/runners/task_v1.md
+aci:
+  instructions: config/aci/instructions_v1.md
+  config: config/aci/default.yaml
+frameworks:
+  agent-base: {config: config/runners/agent_base.yaml}
+  openhands: {config: config/runners/openhands.yaml}
+  smolagents: {config: config/runners/smolagents.yaml}
+
+models:
+  main: {id: null, endpoint: local}
+
+conditions:
+  - {name: agentbase,      framework: agent-base, aci: false, models: [main]}
+  - {name: agentbase_aci,  framework: agent-base, aci: true,  models: [main]}
+  - {name: openhands,      framework: openhands,  aci: false, models: [main]}
+  - {name: openhands_aci,  framework: openhands,  aci: true,  models: [main]}
+  - {name: smolagents,     framework: smolagents, aci: false, models: [main]}
+  - {name: smolagents_aci, framework: smolagents, aci: true,  models: [main]}
+
+baselines:
+  out: trajectories/W3/smoke/baselines
+  methods: [none]
+
+reference: none
+comparisons:
+  - [agentbase_aci, agentbase]
+  - [openhands_aci, openhands]
+  - [smolagents_aci, smolagents]

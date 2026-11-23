@@ -1,9 +1,16 @@
-"""CER/WER following the B-MOD evaluation protocol (Kišš et al., ICDAR 2019).
+"""CER/WER as defined by this project (docs/contract.md, C6).
 
+The metrics follow the usual definitions also reported for B-MOD
+(Kišš et al., ICDAR 2019), which is cited as a metric reference only; this
+module does not claim to reproduce the official B-MOD evaluation procedure.
+
+C6: prediction and ground truth are only stripped and whitespace-collapsed
+(case and punctuation are kept).
 CER = sum of per-line character edit errors / total ground-truth characters.
 WER = sum of per-line word edit errors / total ground-truth words.
 Errors are Levenshtein distances computed line by line, so aggregation is
-micro-averaged over the whole subset, not a mean of per-line rates.
+micro-averaged over the whole subset, not a mean of per-line rates. A line
+without a prediction is scored as an empty string (full deletion).
 """
 
 from __future__ import annotations

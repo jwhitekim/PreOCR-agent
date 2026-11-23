@@ -39,8 +39,15 @@ class EasyOcrEngine:
         import easyocr
 
         self.reader = easyocr.Reader([lang], gpu=gpu, verbose=False)
-        self._settings = {"engine": self.name, "version": easyocr.__version__, "lang": lang,
-                          "gpu": gpu, "detector": None, "recognizer": "english_g2"}
+        self._settings = self.static_settings(lang, gpu)
+
+    @classmethod
+    def static_settings(cls, lang: str = "en", gpu: bool = True) -> dict:
+        """settings() without loading the model (used for run identifiers)."""
+        import easyocr
+
+        return {"engine": cls.name, "version": easyocr.__version__, "lang": lang,
+                "gpu": gpu, "detector": None, "recognizer": "english_g2"}
 
     def settings(self) -> dict:
         return dict(self._settings)
@@ -102,3 +109,12 @@ ENGINES = {"easyocr": EasyOcrEngine, "tesseract": TesseractEngine}
 
 def make_engine(name: str, **kwargs):
     return ENGINES[name](**kwargs)
+
+
+def engine_settings(name: str, **kwargs) -> dict:
+    """Same dict as make_engine(name, **kwargs).settings(), without loading OCR
+    models where possible (EasyOCR). Tesseract still queries its binary."""
+    cls = ENGINES[name]
+    if hasattr(cls, "static_settings"):
+        return cls.static_settings(**kwargs)
+    return make_engine(name, **kwargs).settings()

@@ -10,7 +10,7 @@ Examples:
     # score an existing prediction file ("filename transcription" per line)
     python -m preocragent score --pred trajectories/easyocr_none/predictions.txt
 
-`run` writes predictions.txt in the official B-MOD submission format, a
+`run` writes predictions.txt ("filename transcription" per line), a
 per-line lines.jsonl (prediction, confidences, errors) and metrics.json.
 """
 
@@ -27,7 +27,7 @@ from tqdm import tqdm
 from ..environment import bmod
 from ..environment.engines import make_engine
 from ..tools import filters
-from . import calibrate, experiment, run_agent, run_baseline
+from . import calibrate, experiment, run_baseline
 from .metrics import score_corpus, score_line
 
 
@@ -150,7 +150,6 @@ def main() -> None:
     s.set_defaults(func=cmd_score)
 
     calibrate.add_parser(sub)
-    run_agent.add_parser(sub)
     run_baseline.add_parser(sub)
     experiment.add_parser(sub)
 
