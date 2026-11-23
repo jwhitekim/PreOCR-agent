@@ -377,13 +377,27 @@ W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2�
 
 1. 저장소 밖 `/tmp/preocr_tasks/<run_id>/<photo_id>/task/`에 과제 디렉터리를 만들고 그 사진의 줄 이미지만 `task/lines/<line_id>`로 복사한다. 몽타주를 `task/montage.png`로 만든다. 정답·전사 목록·다른 사진·보정 산출물·trajectories는 넣지 않는다(C4).
 2. + OCR-ACI 행이면 `.venv`에서 ACI 서버를 띄운다: `.venv/bin/python -m preocragent.aci.server --task-dir <task> --engine easyocr --signals config/judgment/easyocr.yaml --config config/aci/default.yaml --port-file <photo_dir>/aci_port`. 서버는 `127.0.0.1`의 빈 포트에 묶이고 포트 번호를 파일에 쓴다. `task/lines/`만 읽으며 EasyOCR 인스턴스 하나를 가진다.
-3. 프레임워크 프로세스를 아래 「격리 실행」대로 샌드박스 안에서 띄우고, 과제 시작 메시지(과제문과 몽타주 1장)를 보낸다. + OCR-ACI 행은 지침과 네 도구를 더 주고, 환경 변수 `PREOCR_ACI_PORT_FILE`에 포트 파일 경로를 넣는다. 도구 함수는 `client.py`로 서버를 호출하고, 서버 응답 JSON 문자열을 그대로 도구 결과로 돌려준다.
+3. 프레임워크 프로세스를 아래 「격리 실행」대로 샌드박스 안에서 띄우고, 과제 시작 메시지(과제문과 몽타주 1장)를 보낸다. + OCR-ACI 행은 지침과 네 도구를 더 준다. 실행기는 샌드박스 밖에서 포트 파일을 읽어 환경 변수 `PREOCR_ACI_URL`(`http://127.0.0.1:<port>`)로 넘긴다. 포트 파일은 샌드박스에 연결하지 않는다. 도구 함수는 `client.py`로 서버를 호출하고, 서버 응답 JSON 문자열을 그대로 도구 결과로 돌려준다.
 4. 종료 후 샌드박스 밖에서 제출을 수집해 공통 OCR로 채점하고 기록을 쓴다. ACI 서버는 과제가 끝나면 종료하며, 시도 이력을 `attempts.jsonl`로 넘긴다.
 
-격리 실행: 프레임워크 프로세스 전체를 `bwrap`으로 띄운다. 연결하는 경로는 `task/`(쓰기), `<photo_dir>/agent_log/`(쓰기, 프레임워크 자체 로그), 해당 프레임워크 인터프리터와 패키지(읽기), EasyOCR 모델 디렉터리(읽기), + OCR-ACI 행의 `client.py`(읽기), 시스템 경로(`/usr`, `/lib*`, `/etc`의 인증서·DNS, 읽기)뿐이다. 저장소, `data/`, `trajectories/`, 홈 디렉터리의 다른 경로는 연결하지 않는다. 작업 디렉터리는 `task/`다. 네트워크는 로컬 LLM·게이트웨이·ACI 서버 호출에 필요하므로 공유한다. W2는 샌드박스 안에서 `ls`·파일 열기로 `data/b-mod`와 저장소가 보이지 않는지 확인하는 테스트를 둔다. 프롬프트 금지만으로 격리를 대신하지 않는다.
+격리 실행: 프레임워크 프로세스 전체를 `bwrap`으로 띄운다. 연결하는 경로는 다음뿐이며, 모두 원래 경로 그대로 연결한다.
+
+| 경로 | 권한 | 용도 |
+| --- | --- | --- |
+| `task/` | 쓰기 | 과제 입력·제출 |
+| `<photo_dir>/agent_log/` | 쓰기 | 프레임워크 자체 로그 |
+| `/home/prml/anaconda3` | 읽기 | 세 환경의 기반 인터프리터(`.venv`는 시스템 패키지도 쓴다) |
+| 해당 프레임워크 환경 디렉터리 하나(`.venv`, `.tools/venvs/oh`, `.tools/venvs/smol`) | 읽기 | 프레임워크 패키지. 저장소 안이지만 이 디렉터리만 연결한다 |
+| `/home/prml/workspace/agent-base` | 읽기 | agent-base 수정 반영형 설치의 소스(agent-base 행만) |
+| `preocragent/__init__.py`, `preocragent/aci/` | 읽기 | 도구 클라이언트 import(+ OCR-ACI 행만) |
+| `~/.EasyOCR` | 읽기 | EasyOCR 모델(ACI 없는 행이 OCR을 쓸 때) |
+| `/dev/nvidia*` | 장치 | ACI 없는 행의 EasyOCR GPU 실행(채점과 같은 `gpu=True` 설정) |
+| `/usr`, `/lib*`, `/etc`의 인증서·DNS, `/proc`, `/tmp`(새 tmpfs) | 읽기 | 시스템 |
+
+저장소 루트, `data/`, `trajectories/`, 포트 파일, 홈 디렉터리의 다른 경로는 연결하지 않는다. 환경 변수는 비우고(`--clearenv`) `PATH`, `HOME=task/`, `CUDA_VISIBLE_DEVICES`, `PREOCR_ACI_URL`(+ OCR-ACI 행), 게이트웨이 모델일 때 `OPENAI_BASE_URL`·`OPENAI_API_KEY`만 넘긴다. 로컬 모델은 `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`을 넘긴다. 작업 디렉터리는 `task/`다. 네트워크는 로컬 LLM·게이트웨이·ACI 서버 호출에 필요하므로 공유한다. W2는 샌드박스 안에서 `ls`·파일 열기로 `data/b-mod`와 저장소가 보이지 않는지 확인하는 테스트를 둔다. 프롬프트 금지만으로 격리를 대신하지 않는다.
 
 프레임워크별 연결:
-- agent-base: `perception=PerceptionModule(llm=llm)`을 넘기고, 실행기의 Environment는 `observe(0)`에만 몽타주를 `Observation.images`로 내고 이후에는 이미지 없이 낸다. 성공한 도구 출력은 계획 입력에 단기 메모리로 200자까지만 들어가므로(`memory.py:25`), 직전 도구 출력 전체를 `FeedbackItem(passed=True, actual=출력)`으로 내는 provider를 붙이고 `FieldMask(show_passed=True)`, `feedback_every_step=True`로 둔다. 짝 행(ACI 없음)에도 같은 provider를 둔다. `AgentConfig.log_dir`는 `<photo_dir>/agent_log/`다. `success`는 제출 판정에 쓰지 않는다.
+- agent-base: `perception=PerceptionModule(llm=llm)`을 넘기고, 실행기의 Environment는 첫 관찰(`observe(1)`, agent-base 루프는 `step`을 1부터 센다)에만 몽타주를 `Observation.images`로 내고 이후에는 이미지 없이 낸다. 성공한 도구 출력은 계획 입력에 단기 메모리로 200자까지만 들어가므로(`memory.py:25`), 직전 도구 출력 전체(성공·실패 모두, 실패 출력은 agent-base가 따로 1500자로 잘라 넣는다)를 `FeedbackItem(passed=True, actual=출력)`으로 내는 provider를 붙이고 `FieldMask(show_passed=True)`, `feedback_every_step=True`로 둔다. 짝 행(ACI 없음)에도 같은 provider를 둔다. `AgentConfig.log_dir`는 `<photo_dir>/agent_log/`다. `success`는 제출 판정에 쓰지 않는다.
 - smolagents: `agent.run(task, images=[PIL.Image])`로 몽타주를 첫 실행에만 넘긴다.
 - OpenHands: 첫 사용자 `Message`에 `ImageContent`로 넣는다. 로컬 모델은 `capability_overrides`의 비전·reasoning·sampling 설정을 켠다(아래 W0 결과).
 
@@ -406,7 +420,7 @@ W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2�
 | `get_history()` | 없음 | 최고 상태와 시도별 계획·점수·결과 요약 |
 | `submit()` | 없음 | 현재 최고 상태의 계획을 제출로 확정 |
 
-계획은 `[{"tool": "resize", "level": 2}, {"tool": "otsu", "level": 2}]` 형식의 목록이나 `"resize:2,otsu:2"` 문자열이다(`tools.filters.parse_plan`). 빈 목록, 빈 문자열, `"none"`(대소문자 무시)은 무처리다. `parse_plan("none")`은 알 수 없는 도구 오류를 내므로 서버가 `parse_plan` 전에 무처리로 바꾼다. 최대 3단계다.
+계획은 `[{"tool": "resize", "level": 2}, {"tool": "otsu", "level": 2}]` 형식의 목록이나 `"resize:2,otsu:2"` 문자열이다(`tools.filters.parse_plan`). 빈 목록, 빈 문자열, `"none"`(대소문자 무시)은 무처리다. `parse_plan("none")`은 `Step("none", 2)`를 만들고 계획 검사에서 알 수 없는 도구 오류가 나므로, 서버가 `parse_plan` 전에 무처리로 바꾼다. 최대 3단계다.
 
 `view_photo()` 응답:
 
@@ -455,7 +469,7 @@ W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2�
 
 `submit()` 응답은 `{"status": "submitted", "attempt": 1, "plan": "bg_normalize:2"}`이다. 서버는 `task/submission.json`에 `{"kind": "plan", "plan": [{"tool": "bg_normalize", "level": 2}], "attempt": 1}`을 쓴다. 다시 부르면 같은 응답을 돌려준다. 제출 뒤의 `try_plan`은 `finished`다.
 
-서버 HTTP는 `POST /view_photo`, `/try_plan`(본문 `{"plan": …}`), `/get_history`, `/submit`이다. 응답 본문은 위 JSON 그대로이며, 서버 내부 오류는 HTTP 500과 `{"error": "internal", "message": …}`로 돌려준다. `client.py`는 같은 이름의 함수 네 개를 제공하고 포트 파일 경로를 환경 변수 `PREOCR_ACI_PORT_FILE`에서 읽는다.
+서버 HTTP는 `POST /view_photo`, `/try_plan`(본문 `{"plan": …}`), `/get_history`, `/submit`이다. 응답 본문은 위 JSON 그대로이며, 서버 내부 오류는 HTTP 500과 `{"error": "internal", "message": …}`로 돌려준다. `client.py`는 같은 이름의 함수 네 개를 제공하고 서버 주소를 환경 변수 `PREOCR_ACI_URL`에서 읽는다.
 
 구성요소 전환(AciComponentToggles)은 `config/aci/default.yaml`의 `components`에 둔다. 기본값은 모두 `true`다.
 
@@ -506,7 +520,7 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 
 - `tokens`는 프레임워크가 알려 준 모델 사용량의 합이다. 캐시 토큰을 알려 주지 않으면 `null`이다. 집계 범위 세부는 6절을 따른다.
 - `run_attempts`는 같은 키로 실행한 횟수다(처음 1, 오류 재시도마다 +1).
-- `engine_settings`는 `make_engine(...).settings()`의 전체 값이다. `ocr_calls.search`는 OCR을 실행한 시도 수 × 줄 수다.
+- `engine_settings`는 `make_engine(...).settings()`의 전체 값이다(예시는 일부 필드만 보인다). `ocr_calls.search`는 OCR을 실행한 시도 수 × 줄 수다.
 - `llm_calls`는 실제 모델 요청 수다. agent-base는 턴마다 지각·계획 모듈을 따로 호출하므로 턴 수보다 많다. `aci`는 ACI 없는 행에서 `null`이다.
 - `framework_version`은 agent-base 커밋 SHA, openhands-sdk·smolagents 패키지 버전이다.
 
@@ -517,7 +531,7 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 - `config_hash`는 정렬한 JSON `{과제문 버전, 지침 버전(ACI 행), 프레임워크 이름·버전(agent-base 커밋 SHA 또는 패키지 버전), 프레임워크 설정 파일 내용, ACI 설정 파일 내용(ACI 행), 판단 신호 설정 파일 md5, 엔진 설정, 모델 ID, temperature}`의 sha256 앞 12자다. 프레임워크 버전이 바뀌면 해시가 달라져 이전 결과를 재사용하지 않는다.
 - 재개 키는 `key`의 여섯 값이다. 같은 경로에 키가 모두 같은 `record.json`이 있을 때, `status`가 `error`가 아니고 `lines.jsonl`도 있으면 완료로 보고 건너뛴다. `status`가 `error`이면 `run_attempts`(같은 키의 실행 횟수)가 3 미만일 때만 다시 실행하고, 3이면 최종 오류로 두고 건너뛴다. `lines.jsonl`이 없는 비오류 기록은 채점만 다시 한다(제출물이 남아 있으면 에이전트를 다시 돌리지 않는다). 경로는 같은데 `config_hash`가 다르면 덮어쓰지 않고 실행을 거부한다. 설정이 바뀌면 `rep`나 출력 루트를 새로 정해 다시 돌린다.
 - 집계(W3)의 기준 줄 목록은 `load_split('data/b-mod', 'valid')`에서 공통 목록 사진의 모든 줄(`line_id`·난이도·정답)이다. 평가 쪽 코드이므로 정답을 읽어도 된다(C4는 에이전트 실행 환경을 제한한다). 예측은 각 사진의 `lines.jsonl`에서 읽고, 기록이 없는 사진과 빠진 줄은 `score_corpus`에 빈 예측으로 넘겨 누락으로 센다. 제출 완료율 분모는 공통 목록의 사진 수다.
-- 비교군(W4)은 같은 공통 목록으로 `run_baseline`을 실행해 `trajectories/W4/runs/<method>/<engine>/`에 기존 형식(`lines.jsonl`·`metrics.json`·`predictions.txt`)으로 쓴다. `method`는 `none`, `fixed`, `bui`, `docres`, `agenticir`, `oracle`이다. W3는 이 경로를 같은 이름의 조건으로 읽고 모델 칸은 `−`(AgenticIR은 원 논문 설정)로 둔다. 무처리(`none`)는 실패 분석의 기준이고, `oracle`은 주 비교표가 아니라 별도 상한으로 보고한다.
+- 비교군(W4)은 같은 공통 목록으로 `run_baseline`을 실행해(`baseline run --method <method> --engine easyocr --split valid --max-photos 200 --seed 0 --out trajectories/W4/runs/<method>/easyocr`) `trajectories/W4/runs/<method>/<engine>/`에 기존 형식(`lines.jsonl`·`metrics.json`·`predictions.txt`)으로 쓴다. `method`는 `none`, `fixed`, `bui`, `docres`, `agenticir`, `oracle`이다. W3는 이 경로를 같은 이름의 조건으로 읽고 모델 칸은 `−`(AgenticIR은 원 논문 설정)로 둔다. 무처리(`none`)는 실패 분석의 기준이고, `oracle`은 주 비교표가 아니라 별도 상한으로 보고한다.
 
 ### 실행 환경 (2026-11-22 리더 결정)
 

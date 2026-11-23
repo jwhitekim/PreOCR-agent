@@ -104,6 +104,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 - [ ] W2: W0에서 검증한 openhands-sdk 1.63.1을 그대로 쓰고(바꾸면 W0 재검증) 최대 턴·시간 제한을 검증으로 확정하며, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
 - [ ] W1: OCR-ACI 도구 패키지·지침을 agent-base·OpenHands·smolagents에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
+- [ ] W2: ACI 없는 행이 쓰는 OpenCV·EasyOCR을 세 프레임워크 환경(`.venv`, `.tools/venvs/oh`, `.tools/venvs/smol`)에 설치하고, design 9절 「격리 실행」의 연결 목록대로 샌드박스 안에서 OCR(GPU)과 프레임워크가 실행되며 저장소·`data/`가 보이지 않는지 시험한다. (근거: AciGroundTruthIsolation)
 - [ ] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 코드 실행기 종류·최대 스텝을 검증으로 고정하고 9절 「격리 실행」을 적용하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
 - [ ] W2: W0에서 확인한 smolagents `run(..., images=[PIL])` 시작 이미지 전달을 실행기에 적용하고 지침 전달 방식을 확정해 OpenHands와의 차이를 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
 - [ ] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
@@ -158,7 +159,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
 
 - [ ] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
-- [ ] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. 기존 `spearman`은 동점에 다른 순위를 줘서 동점만 있는 신호도 상관 1.0이 되므로 평균 순위로 고치고 동점 테스트를 추가하며, 보고서의 `(subset)` = preliminary 문구는 200장 본 실험에 붙지 않게 고친다. (근거: ExperimentAnalysisMigration)
+- [ ] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. 기존 `spearman`은 동점을 인덱스 순서로 깨뜨려 동점인 신호에도 임의의 상관값을 내므로 평균 순위로 고치고 동점 테스트를 추가하며, 보고서의 `(subset)` = preliminary 문구는 200장 본 실험에 붙지 않게 고친다. (근거: ExperimentAnalysisMigration)
 - [ ] W3: 실험 단위 테스트를 실행·보완하여 공통 사진 ID·실행 간 출력 격리·실패 포함 집계·서로 다른 설정의 재사용 차단을 검증한다. (근거: ExperimentManifestMigration)
 - [ ] W2·W3: W1·W2 통합 후 train 사진으로 agent-base ± OCR-ACI(핵심 경로)를 먼저, 이어서 OpenHands·smolagents ± OCR-ACI를 실제 실행해 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)
 
