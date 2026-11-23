@@ -17,12 +17,12 @@
 - THEN 이미지별로 설정을 바꾸거나 테스트 정답으로 다시 선택하지 않는다
 
 ### Requirement: BaselineBuiSelection
-Bui 등 기준선은 SHALL CNN이 이미지별로 공통 필터 목록 중 한 가지를 선택하는 방식을 재구현하여 같은 OCR 평가에 연결한다.
+Bui 등 기준선은 SHALL CNN이 사진별로(같은 사진 줄들의 클래스 확률 평균) 공통 필터 목록 중 한 가지를 선택하는 방식을 재구현하여 같은 OCR 평가에 연결한다.
 
 #### Scenario: 단일 전처리 선택
 - GIVEN 테스트와 분리하여 준비한 CNN과 공통 필터 목록이 있다
 - WHEN 평가 이미지를 처리한다
-- THEN CNN이 선택한 한 가지 전처리를 적용하고 테스트 정답 없이 OCR을 수행한다
+- THEN CNN이 사진마다 선택한 한 가지 전처리를 그 사진의 모든 줄에 적용하고 테스트 정답 없이 OCR을 수행한다
 
 #### Scenario: Tesseract 학습 제외
 - GIVEN Tesseract는 실험 범위에서 제외한다는 사용자 결정(2026-11-21)이 있다

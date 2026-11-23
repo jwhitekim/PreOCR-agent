@@ -6,7 +6,7 @@ RQ1 실험은 SHALL 제안 시스템과 무처리·고정 파이프라인·Bui �
 #### Scenario: 정확도 비교 보고
 - GIVEN 동일한 평가 규약으로 산출한 각 방법의 결과가 있다
 - WHEN RQ1을 분석한다
-- THEN 비에이전트 참고 비교를 B-MOD·EasyOCR 결과로 보고하고 B-MOD는 easy/medium/hard와 전체를 함께 보고한다
+- THEN 제안 시스템(agent-base 에이전트 + OCR-ACI)과 비에이전트 방법을 B-MOD·EasyOCR 결과로 비교하고 B-MOD는 easy/medium/hard와 전체를 함께 보고한다
 
 ### Requirement: ExperimentRqTwo
 RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 관계를 평가하고 판단 신호의 유효성과 한계를 분석하되, 이번 연구는 EasyOCR 단일 엔진과 B-MOD 난이도별 분석으로 한정하며 열화 유형별·OCR 엔진 간 분석은 미충족으로 명시한다(2026-11-22 사용자 결정).

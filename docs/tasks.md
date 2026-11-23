@@ -1,6 +1,6 @@
 # 전체 구현 체크리스트 v0.5
 
-기준일은 2026-11-20이며 2026-11-22 결정·W0 결과까지 반영했다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
+기준일은 2026-11-20이며 2026-11-23 결정·W0 결과까지 반영했다. `[x]`는 각 항목에 적힌 방식(코드 확인, 단위 테스트, 예비 실행)으로 확인한 항목이다. 평가 기반 기능의 완료와 전체 비교 실험의 완료는 구분한다.
 
 작업 순서는 evaluation → filter-tools → judgment-signals → ocr-aci → baselines → experiments → deliverables이다. baselines의 직접 의존은 evaluation·filter-tools이며, experiments는 앞선 다섯 capability에, deliverables는 experiments에 의존한다. 미정 값은 구현 또는 작성 시 확정해 design에 기록한다. 기존 `[x]`는 기존 경로에서 확인한 범위이며 새 OpenHands·smolagents 통합의 완료를 뜻하지 않는다.
 
@@ -102,10 +102,10 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 기존 자체 루프로 구현했던 상태 전이·복구·종료·사진별 계획은 새 OCR-ACI의 완료로 치지 않는다. 아래는 모두 구현 전이다.
 
-- [ ] W2: ACI 없는 범용 에이전트의 코드 제공 사용자 결정 후 OpenHands 버전·최대 턴·시간 제한을 검증으로 확정하고, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
+- [ ] W2: W0에서 검증한 openhands-sdk 1.63.1을 그대로 쓰고(바꾸면 W0 재검증) 최대 턴·시간 제한을 검증으로 확정하며, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
 - [ ] W1: OCR-ACI 도구 패키지·지침을 agent-base·OpenHands·smolagents에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
-- [ ] W2: smolagents 버전·샌드박스·최대 스텝을 검증으로 고정하고 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
-- [ ] W2: smolagents images 인자 전달·지침 전달 방식을 확정하고 OpenHands와의 차이·버전·인자 타입을 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
+- [ ] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 샌드박스·최대 스텝을 검증으로 고정하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
+- [ ] W2: W0에서 확인한 smolagents `run(..., images=[PIL])` 시작 이미지 전달을 실행기에 적용하고 지침 전달 방식을 확정해 OpenHands와의 차이를 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
 - [ ] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
 - [ ] W1: 현재 OCR 텍스트·신뢰도·허용 도구 목록을 JSON 텍스트로 반환하는 사진 보기 도구를 구현·검증한다(이미지 없음). (근거: AciPhotoObservation)
 - [ ] W2: 세 실행기가 과제 시작 메시지에 원본 줄 몽타주를 한 번 첨부하도록 구현·검증한다. (근거: AciPhotoObservation)
@@ -145,7 +145,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 ## 6. experiments
 
-- [ ] W3: 데이터 세트·엔진·B-MOD 난이도별 비에이전트 참고 비교와 Oracle 상한 보고를 RQ1로 수행한다. RQ1 합성 세트 보고는 제외한다. (근거: ExperimentRqOne)
+- [ ] W3: 제안 시스템(agent-base 에이전트 + OCR-ACI)과 비에이전트 방법의 B-MOD 난이도별(easy/medium/hard·전체) 비교와 Oracle 상한 보고를 RQ1로 수행한다. RQ1 합성 세트 보고는 제외한다. (근거: ExperimentRqOne)
 - [ ] W3: EasyOCR 단일 엔진의 B-MOD 난이도별 판단 신호와 실제 오류율의 관계를 RQ2로 분석하고, 열화 유형별·엔진 간 분석은 미충족으로 논문 한계에 명시한다(2026-11-22 사용자 결정). (근거: ExperimentRqTwo)
 - [ ] W3: paired 검정 방법을 확정하고 B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트·AgenticIR(재구현)·agent-base 에이전트 ± OCR-ACI·OpenHands·smolagents(일반화 확인) ± OCR-ACI의 CER/WER 주 비교표와 제출 완료율·효율을 사진별 대응으로 보고한다. (근거: ExperimentAciComparison)
 - [ ] W3: ablation 단계(방식 토론 뒤)에 W1이 구현·검증한 C−feedback·C−rollback·C−discrete·C−history를 같은 모델·엔진·사진 집합의 agent-base 에이전트 + OCR-ACI 전체 구성과 각각 비교한다. (근거: ExperimentAblations)
