@@ -17,16 +17,15 @@
 | `tests/` | 단위 테스트 |
 | `trajectories/` | 실행 산출물. git에서 제외한다 |
 
-현재 진입점은 `python -m preocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `agent` 진입점은 2026-11-21 사용자 결정에 따라 자체 루프와 함께 제거 예정이다(삭제 시점은 9절). `pyproject.toml`의 패키지 탐색은 `preocragent*`만 포함하므로 새 루트 패키지를 택하면 설치·마운트 경로도 검증해야 한다. 새 의존성과 패키지 노출은 W2가 담당한다.
+현재 진입점은 `python -m preocragent <prepare|run|score|calibrate|agent|baseline|experiment>`이다. `agent` 진입점은 2026-11-21 사용자 결정에 따라 자체 루프와 함께 제거 예정이다(삭제 시점은 9절). `pyproject.toml`의 패키지 탐색은 `preocragent*`만 포함하므로 새 코드는 `preocragent` 아래에 둔다(9절). 새 의존성과 패키지 노출은 W2가 담당한다.
 
-목표 구조는 이전 DDI 저장소의 IPython 도구 패키지·런타임·microagent·실행기 분리를 참고한다. 아래 이름은 제안이며 미정, 구현 시 확정한다. 현재 디렉터리가 이 구조로 바뀌었다는 뜻은 아니다.
+목표 구조는 9절 「경로와 소유」에 확정했다(2026-11-23). 아직 만들지 않은 경로이며, 현재 디렉터리가 이 구조로 바뀌었다는 뜻은 아니다.
 
-| 제안 경로 | 목표 역할 |
+| 확정 경로 | 목표 역할 |
 | --- | --- |
-| `ocraci/` | 여러 에이전트 실행 환경이 공유하는 OCR-ACI 도구 인터페이스. 기존 필터·판단 신호 연결 |
-| `runtime/` | ACI 없는 조건과 + OCR-ACI 조건의 공통·전문 실행 환경. ACI 없는 조건에는 기존 필터 모음 코드를 넣지 않음(2026-11-21 사용자 결정) |
-| `microagent/` | OCR-ACI 도구 사용 지침. 프레임워크별 전달 방식은 미정 |
-| `agent_runner/` | OpenHands·smolagents·agent-base 실행, 조건별 설정, 사진 입력 격리와 제출 수집 |
+| `preocragent/aci/` | 여러 에이전트 실행 환경이 공유하는 OCR-ACI(세션·가드레일, 로컬 서버, 도구 클라이언트, 몽타주). 기존 필터·판단 신호 연결 |
+| `preocragent/runners/` | OpenHands·smolagents·agent-base 실행, 과제 디렉터리 격리, 제출 수집과 공통 OCR 채점. ACI 없는 조건에는 기존 필터 모음 코드를 넣지 않음(2026-11-21 사용자 결정) |
+| `config/aci/`, `config/runners/` | OCR-ACI 설정·지침 문안, 공통 과제문·프레임워크별 실행 설정 |
 | agent-base 패키지(`/home/prml/workspace/agent-base`, 외부 의존성) | 제안 에이전트의 5개 모듈(지각·계획·행동·피드백·메모리) 프레임워크. 설치해 쓰며 코드를 복사하지 않음(2026-11-22 사용자 결정) |
 
 ## 1. evaluation: 데이터와 지표
@@ -143,16 +142,16 @@ OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 Open
 
 ### 도구 인터페이스와 내부 상태
 
-도구 이름과 반환 스키마는 미정, 구현 시 확정한다. CodeActAgent가 import한 패키지를 호출하는 방식을 후보로 둔다. W0 이미지 전달 검증(2026-11-22, 9절)에서 세 프레임워크 모두 시작 메시지 첨부 경로로 줄 몽타주가 실제 모델 요청에 들어가는 것을 확인했다. 로컬 모델의 OpenHands는 비전 설정 override가 필요하다. 도구 결과 이미지 경로는 smolagents에서 전달되지 않아 쓰지 않는다. 이전 DDI 실행은 텍스트 도구 결과를 다뤘으므로 비전 전달 근거로 삼지 않는다.
+도구 이름과 반환 스키마는 9절 「도구 API」에 확정했다(2026-11-23). 도구는 로컬 ACI 서버를 호출하는 얇은 클라이언트이며 세 프레임워크가 같은 클라이언트를 쓴다. W0 이미지 전달 검증(2026-11-22, 9절)에서 세 프레임워크 모두 시작 메시지 첨부 경로로 줄 몽타주가 실제 모델 요청에 들어가는 것을 확인했다. 로컬 모델의 OpenHands는 비전 설정 override가 필요하다. 도구 결과 이미지 경로는 smolagents에서 전달되지 않아 쓰지 않는다. 이전 DDI 실행은 텍스트 도구 결과를 다뤘으므로 비전 전달 근거로 삼지 않는다.
 
 첫 검증은 완성된 ACI 없이 각 프레임워크의 최소 이미지 전달 경로로 train 줄 몽타주를 생성·관찰하고 실제 전송 요청의 이미지 항목과 모델 응답을 대조하는 것이다. 사용자 선택 모델마다 해당 호출 경로(로컬 주 모델 후보는 ollama, 추가 모델은 게이트웨이)로 같은 전달 경로를 확인하고 버전·설정·사진 ID·성공/실패 근거를 남긴다. 이미지 미전달이나 비전 미지원이면 W1·W2의 의존 구현을 보류하고 사진 보기 전달 방식을 재설계·재검증한다. 모델 대체는 사용자 결정 없이 하지 않는다.
 
-| 도구 후보 | 입력·반환 동작 |
+| 도구(9절 이름) | 입력·반환 동작 |
 | --- | --- |
-| 사진 보기 | 현재 최고 상태의 줄별 OCR 텍스트·신뢰도와 단계별 실제 값을 포함한 허용 도구 목록(JSON 텍스트, 이미지 없음). 원본 줄 몽타주(최대 6줄을 고르게 골라 세로로 이어 붙인 PNG)는 실행기가 과제 시작 메시지에 한 번 첨부한다 |
-| 계획 시도 | 원본에 적용할 전체 계획을 받아 검증 → 필터 적용 → 공통 OCR → 판단 점수 → 유지/복구 결과를 JSON 텍스트 피드백으로 반환(처리 후 이미지는 보내지 않음) |
-| 상태·이력 조회 | 현재 최고 상태와 시도별 계획·점수·유지/복구 요약만 반환 |
-| 제출 | 현재 최고 상태의 전처리 결과 확정 |
+| 사진 보기(`view_photo`) | 현재 최고 상태의 줄별 OCR 텍스트·신뢰도와 단계별 실제 값을 포함한 허용 도구 목록(JSON 텍스트, 이미지 없음). 원본 줄 몽타주(최대 6줄을 고르게 골라 세로로 이어 붙인 PNG)는 실행기가 과제 시작 메시지에 한 번 첨부한다 |
+| 계획 시도(`try_plan`) | 원본에 적용할 전체 계획을 받아 검증 → 필터 적용 → 공통 OCR → 판단 점수 → 유지/복구 결과를 JSON 텍스트 피드백으로 반환(처리 후 이미지는 보내지 않음) |
+| 상태·이력 조회(`get_history`) | 현재 최고 상태와 시도별 계획·점수·유지/복구 요약만 반환 |
+| 제출(`submit`) | 현재 최고 상태의 전처리 결과 확정 |
 
 문맥(대화 기록) 정책은 다음과 같다. 기본 구성은 각 프레임워크의 기본 문맥 유지 방식을 그대로 쓰고, 실제 모델 입력 토큰을 실행 기록에 남긴다. 상태·이력 조회 도구는 요약을 반환하는 도구일 뿐이며 프레임워크의 문맥 관리를 바꾸지 않는다. 문맥 관리 비교는 ablation 토론 후보로 둔다(2026-11-22 사용자 결정).
 
@@ -174,7 +173,7 @@ OCR-ACI는 LLM이 호출하는 위 네 도구와, 도구 안에서 자동으로 
 
 ### 제출·채점과 정답 격리
 
-에이전트는 인식 텍스트 대신 전처리 결과(계획 또는 줄별 전처리 이미지)를 제출한다. 실행기는 모든 조건의 결과를 같은 OCR 엔진 인스턴스로 인식·채점한다([contract.md C3](contract.md#c3-공정한-비교)). ACI 없는 범용 에이전트가 VLM으로 글자를 직접 읽어 전사한 값을 예측으로 쓰는 경로를 막고, 전처리만 비교한다([contract.md C2](contract.md#c2-연구-범위)). ACI 없는 조건의 이미지 파일 경로 규칙 등 제출 형식과 유효성 검사 세부는 미정, 구현 시 확정한다.
+에이전트는 인식 텍스트 대신 전처리 결과(계획 또는 줄별 전처리 이미지)를 제출한다. 실행기는 모든 조건의 결과를 같은 OCR 엔진 인스턴스로 인식·채점한다([contract.md C3](contract.md#c3-공정한-비교)). ACI 없는 범용 에이전트가 VLM으로 글자를 직접 읽어 전사한 값을 예측으로 쓰는 경로를 막고, 전처리만 비교한다([contract.md C2](contract.md#c2-연구-범위)). 제출 형식·유효성 검사·종료 상태는 9절 「제출과 종료 상태」에 확정했다(2026-11-23).
 
 모든 범용 에이전트 실행 환경의 평가 데이터는 해당 사진의 줄 이미지만 둔다. 전사가 든 B-MOD 목록, 정답 파일, 다른 사진, 보정 결과와 trajectories는 마운트하거나 이미지에 넣지 않는다. 실행기에서 확정한 추론용 신호 설정만 전달하고, 정답이 포함된 보정 산출물과 분리한다. 이전 DDI 논문의 q01 라벨 조회 기록을 근거로 프롬프트 금지에 그치지 않고 파일 접근을 격리한다. 정답 사용 경계는 [contract.md C4](contract.md#c4-정답-사용과-데이터-분리)를 인용한다.
 
@@ -248,7 +247,7 @@ ACI 구성요소 ablation은 네 조건 모두 필수이며, 대표 에이전트
 | --- | --- |
 | C−feedback | OCR 텍스트·신뢰도를 LLM에 숨김. 기존 `image_only`에 대응 |
 | C−rollback | 유지·복구 가드레일을 꺼서 신호 확인 없이 첫 유효 계획을 채택하고 탐색 종료. 도구 구성은 그대로 둠. 기존 `no_reflection`에 대응 |
-| C−discrete | 이산 3수준 대신 자유 파라미터 허용, 관련 입력 검사 완화. 허용 범위·검사 세부는 미정, 구현 시 확정 |
+| C−discrete | 이산 3수준 대신 자유 파라미터 허용, 관련 입력 검사 완화. 기본 허용 범위는 도구별 단계 1~3 값 범위(9절 구성요소 전환). 세부 조정은 ablation 단계에서 정함 |
 | C−history | 이력 요약 대신 전체 관찰 유지 |
 
 ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train 검증 분할에서 관찰·분류한다. 시각적 인상과 OCR 오류의 불일치, 과처리·복구 실패 등은 관찰 후보이며 아직 확인된 결과가 아니다. 관찰을 근거로 지침·프롬프트를 확정하고 테스트를 설계에 쓰지 않는다. CER/WER은 LLM 추출기 없이 C6의 결정적 계산을 사용한다.
@@ -310,7 +309,6 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 - OpenHands 최대 턴·시간 제한·공통 과제문. 버전과 모델별 비전 전달 설정은 W0에서 확정했다(9절).
 - smolagents 샌드박스·최대 스텝, 세 프레임워크의 지침 전달 방식. 버전과 images 인자 전달은 W0에서 확정했다(9절).
 - AgenticIR의 원 논문 LLM·VLM 버전·도구 가중치·설정과 줄 이미지 입력 처리. 모델 대체는 사용자 결정 후 반영.
-- 패키지·디렉터리·도구 이름, API·반환 스키마·제출 경로·유효성 검사. W1 착수 전 9절에 확정 기록한다.
 - C−discrete 범위·검사 완화, 파일럿 규모·분류, paired 검정 방법, 턴·캐시 토큰·시간·OCR 비용 집계.
 - 원칙 이름·개수와 구체 확정 일정은 미정, 파일럿 관찰 후 작성 시 확정한다.
 - 논문·발표의 실제 저장 경로는 미정, 작성 시 확정한다. 저장소 안에 두고 커밋에서 제외하는 정책은 확정했다(8절).
@@ -347,16 +345,168 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 
 ## 9. 작업 간 인터페이스와 검증 인계
 
-W0는 사용자 결정과 비전 전달 검증을 먼저 처리한다. W1·W2가 참조할 아래 항목은 미정, 구현 시 확정하며 W1 착수 전에 이 절을 채운다. 후보 경로를 이미 존재하는 구현으로 취급하지 않는다.
+W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2·W3는 이 절의 경로·이름·필드만 쓴다. 바꿔야 하면 리더에게 후보와 이유를 보내고, 리더가 이 절을 고친 뒤 관련 묶음에 알린다. 아래 JSON은 형식 예시이며 값은 지어낸 것이다.
 
-| 확정할 공통 경계 | 인계 내용 |
+| 공통 경계 | 확정 위치 |
 | --- | --- |
-| 도구 API | 실제 패키지·경로·호출명, 사진/줄 ID와 이미지 배열 순서, 계획·오류·점수·유지/복구·이력 스키마 |
-| 이미지 전달 | 확인한 에이전트 프레임워크·버전·설정·게이트웨이·모델 ID, 몽타주 전송 경로와 성공 근거 |
-| 제출 | 계획/이미지 중 허용 형식, 줄 ID 대응·파일 경로·검사, 완료·실패·시간/턴 초과 상태, 공통 OCR 호출 경계 |
-| 실행 기록 | 조건·모델·엔진·사진·설정 식별자, 날짜·버전·종료 상태·턴·캐시 포함 토큰·시간·OCR/VLM 호출 수 |
-| 실행 구분 | 공통 200장 ID 목록, 조건·모델·엔진·반복별 독립 출력 경로, 재개·중복 실행 판정 키 |
-| 실행 환경 | 프레임워크별 인터프리터, agent-base 설치 방식, 환경 관리 담당, GPU 배정(아래 「실행 환경」, 확정) |
+| 경로와 소유 | 아래 「경로와 소유」 |
+| 도구 API | 「실행 구조」, 「줄 ID와 몽타주」, 「도구 API」 |
+| 이미지 전달 | 「W0 이미지 전달 검증 결과」(2026-11-22) |
+| 제출 | 「제출과 종료 상태」 |
+| 실행 기록 | 「실행 기록」 |
+| 실행 구분 | 「실행 구분과 재개」 |
+| 실행 환경 | 「실행 환경」(2026-11-22) |
+
+### 경로와 소유
+
+| 경로 | 내용 | 소유 |
+| --- | --- | --- |
+| `preocragent/aci/` | OCR-ACI. `session.py`(사진 세션 상태·가드레일), `server.py`(로컬 HTTP 서버), `client.py`(도구 클라이언트), `montage.py`(줄 몽타주) | W1 |
+| `config/aci/default.yaml` | 예산·종료 한도·몽타주 줄 수·구성요소 전환 기본값 | W1 |
+| `config/aci/instructions_v<N>.md` | OCR-ACI 지침 문안. + OCR-ACI 행에만 전달 | W2 |
+| `preocragent/runners/` | 실행기. `task.py`(과제 디렉터리 준비·격리), `grade.py`(제출 수집·공통 OCR 채점·기록), `agent_base.py`·`openhands.py`·`smolagents.py`(프레임워크별 실행) | W2 |
+| `config/runners/task_v<N>.md`, `config/runners/<framework>.yaml` | 공통 과제문, 프레임워크별 실행 설정(최대 턴·시간 한도·temperature 등) | W2 |
+| `preocragent/run/experiment.py`, `config/experiments/` | 실행 행렬·재개·집계 | W3 |
+| `tests/test_aci.py`, `tests/test_runners.py`, `tests/test_experiment.py` | 각 묶음의 새 테스트 | W1, W2, W3 |
+
+0절의 후보 경로(`ocraci/`, `runtime/`, `microagent/`, `agent_runner/`)는 위 경로로 대체한다. `preocragent` 아래에 두어 `pyproject.toml`의 패키지 탐색을 바꾸지 않기 위해서다. `preocragent/aci/__init__.py`와 `client.py`는 표준 라이브러리만 import한다. OpenHands·smolagents 환경에는 torch·EasyOCR을 설치하지 않고, 저장소 루트를 `PYTHONPATH`에 넣어 `client.py`만 쓴다.
+
+### 실행 구조
+
+사진 1장이 과제 1개다. 실행기(W2)는 과제마다 다음 순서로 진행한다.
+
+1. 과제 디렉터리 `<photo_dir>/task/`를 만들고 그 사진의 줄 이미지만 `task/lines/<line_id>`로 복사한다. 몽타주를 `task/montage.png`로 만든다. 정답·전사 목록·다른 사진·보정 산출물·trajectories는 넣지 않는다(C4). 에이전트의 작업 디렉터리와 파일 접근은 `task/`로 제한한다.
+2. + OCR-ACI 행이면 `.venv`에서 ACI 서버를 띄운다: `.venv/bin/python -m preocragent.aci.server --task-dir <task> --engine easyocr --signals config/judgment/easyocr.yaml --config config/aci/default.yaml --port-file <photo_dir>/aci_port`. 서버는 `127.0.0.1`의 빈 포트에 묶이고 포트 번호를 파일에 쓴다. `task/lines/`만 읽으며 EasyOCR 인스턴스 하나를 가진다.
+3. 프레임워크 에이전트에 과제 시작 메시지(과제문과 몽타주 1장)를 보낸다. + OCR-ACI 행은 지침과 네 도구를 더 준다. 도구 함수는 `client.py`로 서버를 호출하고, 서버 응답 JSON 문자열을 그대로 도구 결과로 돌려준다.
+4. 종료 후 제출을 수집해 공통 OCR로 채점하고 기록을 쓴다. ACI 서버는 과제가 끝나면 종료한다.
+
+채점 OCR은 실행기 프로세스의 엔진 인스턴스 하나로 모든 조건에 같게 한다(C3). ACI 서버의 OCR은 판단 신호 계산용이며 채점에 쓰지 않는다. 두 인스턴스는 같은 `make_engine("easyocr")` 설정을 쓰고, 그 설정값을 기록에 남긴다.
+
+### 줄 ID와 몽타주
+
+- 줄 ID는 B-MOD 파일명(`Line.line_id`, 예: `6e0c439b….jpg_rec_l0003.jpg`)을 그대로 쓴다. 도구 응답의 줄 목록은 줄 ID 오름차순이다.
+- 몽타주는 줄 ID 오름차순에서 최대 `montage_lines`(기본 6)줄을 고른다. 고르는 인덱스는 `round(linspace(0, n−1, k))`에서 중복을 뺀 값이다. 고른 줄을 위에서 아래로 이어 붙이고 줄 사이에 흰 여백 8px을 둔다. 다른 표시는 그리지 않는다. 함수는 `preocragent.aci.montage.make_montage(images, max_lines) -> (png_bytes, line_indices)`이다.
+- 전처리·OCR·판단 점수·제출·채점은 표시 여부와 관계없이 사진의 모든 줄을 쓴다.
+
+### 도구 API
+
++ OCR-ACI 행의 LLM이 호출하는 도구는 다음 네 개다. 모두 JSON 텍스트를 반환하고 이미지를 반환하지 않는다.
+
+| 도구 | 인자 | 동작 |
+| --- | --- | --- |
+| `view_photo()` | 없음 | 현재 최고 상태의 줄별 OCR 결과, 허용 도구 목록과 단계별 실제 값, 예산 상태 |
+| `try_plan(plan)` | 계획 | 계획 검사 → 원본에 적용 → OCR → 판단 점수 → 유지·복구 |
+| `get_history()` | 없음 | 최고 상태와 시도별 계획·점수·결과 요약 |
+| `submit()` | 없음 | 현재 최고 상태의 계획을 제출로 확정 |
+
+계획은 `[{"tool": "resize", "level": 2}, {"tool": "otsu", "level": 2}]` 형식의 목록이나 `"resize:2,otsu:2"` 문자열이다(`tools.filters.parse_plan`). 빈 목록이나 `"none"`은 무처리다. 최대 3단계다.
+
+`view_photo()` 응답:
+
+```json
+{"photo_id": "6e0c…505", "n_lines": 9, "montage_line_ids": ["…l0001.jpg", "…l0005.jpg", "…l0009.jpg"],
+ "best": {"attempt": 0, "plan": "none", "score": 0.612,
+          "lines": [{"line_id": "…l0001.jpg", "text": "Total amount due", "confidence": 0.83}]},
+ "tools": [{"tool": "resize", "category": "scale", "description": "Upscale (cubic)",
+            "levels": {"1": {"scale": 1.5}, "2": {"scale": 2.0}, "3": {"scale": 3.0}}}],
+ "budget": {"attempts_used": 1, "attempts_max": 6, "no_improve_streak": 0, "format_errors": 0},
+ "finished": false, "finished_reason": null}
+```
+
+`try_plan(plan)` 응답:
+
+```json
+{"status": "rolled_back", "attempt": 2, "plan": "resize:2,otsu:3",
+ "applied": [{"tool": "resize", "level": 2, "params": {"scale": 2.0}}, {"tool": "otsu", "level": 3, "params": {"offset": 1.1}}],
+ "score": 0.574, "best_score": 0.655, "best_attempt": 1, "improved": false,
+ "signals": {"confidence": 0.71, "dict_ratio": 0.48, "n_tokens": 31, "n_dict": 15},
+ "lines": [{"line_id": "…l0001.jpg", "text": "Tota1 amount due", "confidence": 0.64}],
+ "budget": {"attempts_used": 3, "attempts_max": 6, "no_improve_streak": 1, "format_errors": 0},
+ "finished": false, "finished_reason": null, "error": null,
+ "message": "Score did not improve. The best state (attempt 1) is kept."}
+```
+
+| `status` | 조건 | OCR | 예산 | 카운터 |
+| --- | --- | --- | --- | --- |
+| `kept` | `signals.improved`가 참 | 함 | +1 | 무개선 연속 0으로 |
+| `rolled_back` | 개선 아님. 최고 상태의 계획·줄별 OCR·신호·점수를 유지 | 함 | +1 | 무개선 연속 +1 |
+| `rejected` | `error`가 `invalid_plan`(알 수 없는 도구·단계, 4단계 이상, 형식 오류) 또는 `duplicate_plan`(이미 시도한 계획) | 안 함 | 그대로 | 형식 오류 +1 또는 무개선 연속 +1 |
+| `finished` | 탐색이 이미 끝남 | 안 함 | 그대로 | 그대로. `message`로 제출을 안내 |
+
+시도 0은 세션 시작 때 평가한 무처리이며 예산 1회를 쓴다. `finished_reason`은 `budget`(예산 6회 사용), `no_improvement`(무개선 연속 2회), `format_errors`(형식 오류 3회째), `submitted` 중 먼저 일어난 것이다. 동점은 먼저 도달한 상태를 유지한다. 값은 `config/aci/default.yaml`에 있고 train 검증에서만 바꾼다. 응답 필드 이름은 `rejected`·`finished`에서도 같고, 해당하지 않는 값은 `null`이다.
+
+`get_history()` 응답:
+
+```json
+{"best": {"attempt": 1, "plan": "bg_normalize:2", "score": 0.655},
+ "attempts": [{"attempt": 0, "plan": "none", "status": "kept", "score": 0.612},
+              {"attempt": 1, "plan": "bg_normalize:2", "status": "kept", "score": 0.655},
+              {"attempt": 2, "plan": "resize:2,otsu:3", "status": "rolled_back", "score": 0.574}],
+ "budget": {"attempts_used": 3, "attempts_max": 6, "no_improve_streak": 1, "format_errors": 0},
+ "finished": false, "finished_reason": null}
+```
+
+`submit()` 응답은 `{"status": "submitted", "attempt": 1, "plan": "bg_normalize:2"}`이다. 서버는 `task/submission.json`에 `{"kind": "plan", "plan": [{"tool": "bg_normalize", "level": 2}], "attempt": 1}`을 쓴다. 다시 부르면 같은 응답을 돌려준다. 제출 뒤의 `try_plan`은 `finished`다.
+
+서버 HTTP는 `POST /view_photo`, `/try_plan`(본문 `{"plan": …}`), `/get_history`, `/submit`이다. 응답 본문은 위 JSON 그대로이며, 서버 내부 오류는 HTTP 500과 `{"error": "internal", "message": …}`로 돌려준다. `client.py`는 같은 이름의 함수 네 개를 제공하고 포트 파일 경로를 환경 변수 `PREOCR_ACI_PORT_FILE`에서 읽는다.
+
+구성요소 전환(AciComponentToggles)은 `config/aci/default.yaml`의 `components`에 둔다. 기본값은 모두 `true`다.
+
+| 키 | `false`일 때 |
+| --- | --- |
+| `feedback` | `view_photo`·`try_plan` 응답에서 `lines`·`signals`를 뺀다. `score`와 나머지 필드는 남긴다 |
+| `guardrail` | 유지·복구를 끈다. 첫 유효 계획을 신호 확인 없이 채택(`status: "kept"`)하고 `finished_reason: "budget"`으로 탐색을 끝낸다. 계획 검사는 남긴다 |
+| `discrete_levels` | 계획 단계가 `{"tool": …, "params": {…}}`를 받는다. 각 값은 그 도구의 단계 1~3 값 범위 안이어야 하며 벗어나면 `invalid_plan`이다 |
+| `history_summary` | `get_history`를 도구 목록에서 빼고, 서버는 호출되면 `{"error": "disabled"}`를 돌려준다 |
+
+ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본 구성의 완료 조건은 각 키를 하나씩 껐을 때 위 동작만 바뀌고 나머지 응답이 같은 것이다.
+
+### 제출과 종료 상태
+
+| 행 | 제출 방법 | 수락 조건 | 채점 입력 |
+| --- | --- | --- | --- |
+| + OCR-ACI | `submit()` 호출 → `task/submission.json` | 한도 전에 파일이 생김 | 원본 줄 이미지에 `apply_plan(plan)` 적용 |
+| ACI 없음 | `task/out/<line_id>.png`에 줄별 전처리 이미지를 쓰고 마지막에 빈 파일 `task/out/SUBMIT`을 만든다 | 한도 전에 `SUBMIT`이 생김 | 읽은 이미지 그대로(컬러면 엔진이 회색조로 바꾼다) |
+
+- 제출 방법은 각 행의 과제문·지침에 적는다. 짝 행의 과제문은 같고, 제출 방법 문단만 행에 맞게 다르다. 이 차이는 + OCR-ACI 묶음에 포함된다.
+- ACI 없는 행에서 `SUBMIT`은 있는데 어떤 줄 PNG가 없거나 `cv2.imread`로 읽히지 않으면 그 줄만 누락이다. `SUBMIT`이 없으면 파일이 있어도 미제출이다. + OCR-ACI 행도 내부 최고 상태만 있고 `submit()`이 없으면 미제출이다.
+- 누락 줄은 빈 예측으로 삭제 오류 채점한다(C6). 에이전트의 종료 표시(agent-base의 `success` 등)는 제출 판정에 쓰지 않는다.
+
+| `status` | 뜻 | 채점 |
+| --- | --- | --- |
+| `submitted` | 한도 전에 제출 | 제출 줄은 채점, 빠진 줄은 누락 |
+| `not_submitted` | 에이전트가 끝났지만 제출 없음 | 모든 줄 누락 |
+| `turn_limit`, `time_limit` | 제출 전에 최대 턴·시간 한도 도달 | 모든 줄 누락 |
+| `error` | 실행기·모델 서버 등 인프라 오류 | 모든 줄 누락. 재개 때 다시 실행하며 최대 2회 재시도 후에도 오류면 그대로 둔다 |
+
+### 실행 기록
+
+사진마다 `<photo_dir>/record.json` 하나와 채점 결과 `<photo_dir>/lines.jsonl`(1절 `lines.jsonl`과 같은 필드)을 쓴다.
+
+```json
+{"key": {"condition": "agentbase_aci", "model": "qwen3.8:27b", "engine": "easyocr",
+         "config_hash": "3f9a1c0b7e2d", "rep": 0, "photo_id": "6e0c…505"},
+ "split": "valid", "line_ids": ["…l0001.jpg"], "date": "2026-11-25T14:03:11+09:00",
+ "framework": "agent-base", "framework_version": "51e5bad", "model_endpoint": "local",
+ "engine_settings": {"lang": "en", "gpu": true}, "status": "submitted", "attempts": 1,
+ "submission": {"kind": "plan", "plan": "bg_normalize:2", "n_lines_submitted": 9},
+ "turns": 7, "tokens": {"prompt": 18234, "completion": 1022, "cached_prompt": null},
+ "wall_time_s": 84.2, "llm_calls": 7, "ocr_calls": {"search": 27, "grade": 9},
+ "aci": {"best_attempt": 1, "best_score": 0.655, "finished_reason": "no_improvement", "attempts_used": 4},
+ "error": null}
+```
+
+- `tokens`는 프레임워크가 알려 준 모델 사용량의 합이다. 캐시 토큰을 알려 주지 않으면 `null`이다. 집계 범위 세부는 6절을 따른다.
+- `llm_calls`는 실제 모델 요청 수(지각·계획 모듈 호출 포함)다. `aci`는 ACI 없는 행에서 `null`이다.
+- `framework_version`은 agent-base 커밋 SHA, openhands-sdk·smolagents 패키지 버전이다.
+
+### 실행 구분과 재개
+
+- 공통 사진 목록은 `config/experiments/valid200_seed0.txt`이다. 한 줄에 photo_id 하나이며 `select_photos(load_split('data/b-mod', 'valid'), max_photos=200, seed=0)`의 사진 순서를 따른다. W3가 만들고 커밋한다.
+- 출력 경로(`<photo_dir>`)는 `trajectories/W3/runs/<condition>/<model_slug>/<engine>/r<rep>/<photo_id>/`이다. `condition`은 `agentbase`, `agentbase_aci`, `openhands`, `openhands_aci`, `smolagents`, `smolagents_aci`이고, ablation 조건 이름은 ablation 단계에서 더한다. `model_slug`는 모델 ID의 `/`·`:`를 `-`로 바꾼 값이다.
+- `config_hash`는 정렬한 JSON `{과제문 버전, 지침 버전(ACI 행), 프레임워크 설정 파일 내용, ACI 설정 파일 내용(ACI 행), 판단 신호 설정 파일 md5, 엔진 설정, 모델 ID, temperature}`의 sha256 앞 12자다.
+- 재개 키는 `key`의 여섯 값이다. 같은 경로에 `record.json`이 있고 키가 모두 같으며 `status`가 `error`가 아니면 건너뛴다. 경로는 같은데 `config_hash`가 다르면 덮어쓰지 않고 실행을 거부한다. 설정이 바뀌면 `rep`나 출력 루트를 새로 정해 다시 돌린다.
+- 집계(W3)는 `record.json`과 `lines.jsonl`만 읽는다. 목록의 사진에 기록이 없으면 그 사진의 모든 줄을 누락으로 센다.
 
 ### 실행 환경 (2026-11-22 리더 결정)
 

@@ -10,13 +10,13 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 ### 작업 묶음과 파일 소유권
 
-목표 디렉터리는 design 0절의 후보이며 아직 없다. W0는 실제 경로와 새 테스트 파일명을 design 9절에 확정한 후 배정한다. 아래 경계 밖의 수정은 소유권 이관 후 수행하며 같은 파일을 동시에 수정하지 않는다. 모든 묶음의 docs 변경은 W0가 취합한다.
+목표 경로와 새 테스트 파일명은 design 9절 「경로와 소유」에 확정했다(2026-11-23). 목표 디렉터리는 아직 없다. 아래 경계 밖의 수정은 소유권 이관 후 수행하며 같은 파일을 동시에 수정하지 않는다. 모든 묶음의 docs 변경은 W0가 취합한다.
 
 | 묶음 | 담당 파일·디렉터리 경계 | 선행 조건 | 산출물·완료 판정 |
 | --- | --- | --- | --- |
 | W0 선행 검증·결정·통합 | docs 전체의 단일 작성자, 선행 검증 기록. 구현 파일은 이관 없이 수정하지 않음 | 상위 계약·현황 읽기, 사용자 선택 수집 | design 7절 결정 기록·9절 확정 API, 실제 비전 전달 근거, 파일 소유권과 검증 명령 인계 |
-| W1 OCR-ACI 도구 | 목표 `ocraci/`, 기존 `preocragent/tools/filters.py`·`preocragent/agent/signals.py`·`preocragent/agent/agent.py`·`preocragent/run/calibrate.py`·`config/agent/`·`config/judgment/`, `tests/test_agent.py`·`tests/test_filters.py`·`tests/test_signals.py`와 배정된 새 도구 테스트 | W0 비전 전달 통과·API 확정. 기존 경로 정리는 상태·복구 이관 검증 후 | agent-base·OpenHands·smolagents 공용 도구 패키지, 상태·복구·종료·사진별 동일 계획과 피드백·가드레일·파라미터 단계·이력 요약의 on/off 구현(네 ablation 실행은 방식 토론 뒤 별도 단계), 도구 단위 검증과 인계 기록 |
-| W2 런타임·실행기 | 목표 `runtime/`·`microagent/`·`agent_runner/`(smolagents 실행기 경로는 미정, 구현 시 확정), `preocragent/agent/models.py`·`preocragent/run/run_agent.py`·`pyproject.toml`, 배정된 새 런타임 테스트 | W0 비전 전달·제출 API·ACI 없는 조건에 기존 필터 코드 미제공(확정). W1과는 확정 API로 병렬 개발 | agent-base·OpenHands·smolagents ± OCR-ACI 실행기·이미지/지침 전달·정답 격리·제출 수집, 한도 초과·공통 OCR 통합 점검 |
+| W1 OCR-ACI 도구 | 목표 `preocragent/aci/`·`config/aci/default.yaml`·`tests/test_aci.py`, 기존 `preocragent/tools/filters.py`·`preocragent/agent/signals.py`·`preocragent/agent/agent.py`·`preocragent/run/calibrate.py`·`config/agent/`·`config/judgment/`, `tests/test_agent.py`·`tests/test_filters.py`·`tests/test_signals.py`와 배정된 새 도구 테스트 | W0 비전 전달 통과·API 확정. 기존 경로 정리는 상태·복구 이관 검증 후 | agent-base·OpenHands·smolagents 공용 도구 패키지, 상태·복구·종료·사진별 동일 계획과 피드백·가드레일·파라미터 단계·이력 요약의 on/off 구현(네 ablation 실행은 방식 토론 뒤 별도 단계), 도구 단위 검증과 인계 기록 |
+| W2 런타임·실행기 | 목표 `preocragent/runners/`·`config/runners/`·`config/aci/instructions_v<N>.md`·`tests/test_runners.py`, `preocragent/agent/models.py`·`preocragent/run/run_agent.py`·`pyproject.toml`, 배정된 새 런타임 테스트 | W0 비전 전달·제출 API·ACI 없는 조건에 기존 필터 코드 미제공(확정). W1과는 확정 API로 병렬 개발 | agent-base·OpenHands·smolagents ± OCR-ACI 실행기·이미지/지침 전달·정답 격리·제출 수집, 한도 초과·공통 OCR 통합 점검 |
 | W3 실험·평가 도구 | `preocragent/run/experiment.py`·`preocragent/run/metrics.py`·`preocragent/run/evaluate.py`·`preocragent/environment/`, `config/experiments/`, `tests/test_experiment.py`·`tests/test_metrics.py` | 설정·기록 API 후 구조·시험 작성. 본 실행은 W1·W2 통합·사용자 선택·검증 고정 후 | 공통 200장 ID·실행 행렬, 식별자별 기록, report·failures·rq2·paired 검정과 통합 결과 |
 | W4 비교군 보완 | `preocragent/baselines/`(AgenticIR 재구현 파일 경로는 미정, 구현 시 확정), `preocragent/run/run_baseline.py`, `config/baselines/`, `tests/test_baselines.py` | 선택 엔진과 train 검증 입력. W1 공통 도구는 읽기만 | Tesseract Bui 학습 제외 기록, DocRes 실제 추론, AgenticIR 재구현·train 점검, 같은 OCR 설정 확인 |
 | ~~W5 합성 세트~~ (제외: 2026-11-21 사용자 결정) | 새 합성 생성·로딩 모듈·설정·테스트만 배정. 기존 bmod·엔진·지표 수정은 W3와 소유권 이관 후 | 합성 포함 결정·원본 분리·평가 API | 원본별 분할·열화·줄 대응·동일 지표 검증. 실제 산출물·명령은 배정 시 확정 |
@@ -61,7 +61,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] OpenHands SDK의 이미지가 실제 모델 요청에 포함되는지 train 몽타주로 검증하고 버전·설정·성공 또는 실패 근거를 기록한다. (근거: AciVisionDeliveryValidation)
 - [x] smolagents 버전·images 인자 타입별 실제 이미지 전달을 train 몽타주로 검증하고 근거를 기록한다. (근거: AciVisionDeliveryValidation)
 - [x] 사용자 선택 모델(로컬 후보 2개·게이트웨이 모델 2개)마다 agent-base·OpenHands·smolagents 세 프레임워크의 비전 전달·응답을 검증하고 실패 시 모델을 임의 교체하지 않고 보고한다. (근거: AciVisionDeliveryValidation)
-- [ ] 도구 API·사진/줄 ID·제출·실행 기록·실제 경로를 design 9절에 확정한 뒤 W1·W2·W3에 인계한다. (근거: AciInterfaceAgreement)
+- [x] 도구 API·사진/줄 ID·제출·실행 기록·실제 경로를 design 9절에 확정한 뒤 W1·W2·W3에 인계한다(2026-11-23). (근거: AciInterfaceAgreement)
 - [x] 기존 전체 단위 테스트를 실제 실행하고 기준 결과와 미검증 범위를 기록한다(2026-11-20, 99개 통과). (근거: ExperimentIntegrationVerification)
 - [ ] 묶음별 실제 담당 파일·출력 경로·새 테스트 명령·완료 조건을 배정하고 충돌 시 정지·인계·재개 기록을 관리한다. (근거: ExperimentWorkstreamHandoff)
 
