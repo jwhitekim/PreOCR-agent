@@ -16,6 +16,7 @@ base64를 잘라낸 요청 본문, 응답 본문. 인증 헤더는 기록하지 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -121,17 +122,18 @@ def make_handler(log_path: Path, env: dict[str, str]):
                 self.send_error(404, str(e))
                 return
             headers = {"Content-Type": "application/json", **auth}
-            req = urllib.request.Request(url, data=raw, method=method, headers=headers)
             ctype = "application/json"
             rec = {"path": self.path}
             try:
+                req = urllib.request.Request(url, data=raw, method=method, headers=headers)  # base URL 누락 시 ValueError
                 with OPENER.open(req, timeout=600) as r:
                     status, resp = r.status, r.read()
                     ctype = r.headers.get("Content-Type", ctype)
             except urllib.error.HTTPError as e:
                 status, resp = e.code, e.read()
                 ctype = e.headers.get("Content-Type", ctype) if e.headers else ctype
-            except (urllib.error.URLError, OSError) as e:  # 연결 실패·시간 초과
+            except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
+                # 연결 실패·시간 초과·잘린 응답(IncompleteRead)·잘못된 upstream URL
                 status = 502
                 resp = json.dumps({"error": {"message": f"proxy upstream error: {e}"}}).encode()
                 rec["upstream_error"] = str(e)
