@@ -1,0 +1,14 @@
+# OCR-ACI defaults (design 4·9). First values; change only after train validation.
+budget:
+  attempts_max: 6        # plan evaluations, attempt 0 (no preprocessing) included
+  max_no_improve: 2      # consecutive non-improving attempts (rolled back or duplicate) end the search
+  max_format_errors: 2   # allowed invalid plans; the 3rd ends the search
+plan:
+  max_steps: 3
+montage:
+  max_lines: 6           # lines shown in the start-message montage; all lines are always processed
+components:              # AciComponentToggles (design 9 구성요소 전환); all true = base configuration
+  feedback: true
+  guardrail: true
+  discrete_levels: true
+  history_summary: true

@@ -238,3 +238,57 @@ def parse_plan(spec: str | list) -> list[Step]:
 
 def format_plan(plan: Iterable[Step]) -> str:
     return ",".join(f"{s.tool}:{s.level}" for s in plan) or "none"
+
+
+# --- free parameters (OCR-ACI `discrete_levels: false`) --------------------
+
+def param_ranges(name: str) -> dict[str, dict[str, Any]]:
+    """Allowed range of each parameter: the span of its level 1-3 values.
+
+    Integer-valued parameters stay integers, and parameters that are odd at
+    every level (kernel and block sizes) must stay odd.
+    """
+    if name not in TOOLS:
+        raise PlanError(f"unknown tool {name!r}")
+    out: dict[str, dict[str, Any]] = {}
+    for key in TOOLS[name].levels[0]:
+        values = [lv[key] for lv in TOOLS[name].levels]
+        is_int = all(isinstance(v, int) and not isinstance(v, bool) for v in values)
+        out[key] = {"min": min(values), "max": max(values), "integer": is_int,
+                    "odd": is_int and all(v % 2 == 1 for v in values)}
+    return out
+
+
+def check_params(name: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Validate free parameters; missing keys take the level-2 value."""
+    ranges = param_ranges(name)
+    if not isinstance(params, dict):
+        raise PlanError(f"{name}: params must be an object, got {params!r}")
+    unknown = set(params) - set(ranges)
+    if unknown:
+        raise PlanError(f"{name}: unknown parameter(s) {sorted(unknown)}; allowed {sorted(ranges)}")
+    out = TOOLS[name].params(2)
+    for key, value in params.items():
+        r = ranges[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise PlanError(f"{name}.{key}: must be a number, got {value!r}")
+        if r["integer"]:
+            if float(value) != int(value):
+                raise PlanError(f"{name}.{key}: must be an integer, got {value!r}")
+            value = int(value)
+            if r["odd"] and value % 2 == 0:
+                raise PlanError(f"{name}.{key}: must be odd, got {value!r}")
+        else:
+            value = float(value)
+        if not r["min"] <= value <= r["max"]:
+            raise PlanError(f"{name}.{key}: {value!r} outside [{r['min']}, {r['max']}]")
+        out[key] = value
+    return out
+
+
+def apply_steps(image: np.ndarray, steps: Iterable[AppliedStep]) -> np.ndarray:
+    """Apply already-resolved steps (tool + concrete params) in order."""
+    out = to_gray(image)
+    for s in steps:
+        out = to_gray(TOOLS[s.tool].fn(out, **s.params))
+    return out
