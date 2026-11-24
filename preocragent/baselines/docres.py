@@ -15,7 +15,10 @@ back into lines.
 
 from __future__ import annotations
 
+import hashlib
+import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -42,6 +45,26 @@ def _import_docres():
     from models import restormer_arch  # type: ignore
 
     return restormer_arch, convert_state_dict, stride_integral
+
+
+@lru_cache(maxsize=1)
+def provenance() -> dict:
+    """Code commit of the .tools/DocRes checkout and the weights file used."""
+    try:
+        commit = subprocess.run(["git", "-C", str(DOCRES_DIR), "rev-parse", "HEAD"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    info = {"code": "github.com/ZZZHANG-jx/DocRes", "code_commit": commit,
+            "weights": str(WEIGHTS.relative_to(DOCRES_DIR.parent.parent)),
+            "weights_source": "huggingface.co/spaces/qubvel-hf/documents-restoration checkpoints/docres.pkl"}
+    if WEIGHTS.exists():
+        h = hashlib.sha256()
+        with open(WEIGHTS, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        info.update(weights_bytes=WEIGHTS.stat().st_size, weights_sha256=h.hexdigest())
+    return info
 
 
 def convert_state_dict(state_dict: dict) -> dict:
@@ -155,5 +178,6 @@ class DocResBaseline:
         return [page[a:b, :w] for a, b, w in spans]
 
     def describe(self):
-        return {"method": self.name, "task": self.task, "weights": str(WEIGHTS.relative_to(DOCRES_DIR.parent.parent)),
-                **self.meta}
+        return {"method": self.name, "task": self.task, **provenance(),
+                "precision": "fp16" if self.device.type == "cuda" else "fp32",
+                "input": f"lines stacked vertically, gap {GAP}px, border-colour fill", **self.meta}
