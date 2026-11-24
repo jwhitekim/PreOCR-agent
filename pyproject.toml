@@ -17,6 +17,9 @@ dependencies = [
     "torch",
     "pyyaml",
     "google-genai",
+    # agent-base: editable install of the local repo (design 9 실행 환경);
+    # .venv/bin/python -m pip install -e /home/prml/workspace/agent-base
+    "agent_base @ file:///home/prml/workspace/agent-base",
 ]
 
 [project.optional-dependencies]

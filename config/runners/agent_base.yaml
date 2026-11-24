@@ -1,0 +1,27 @@
+# agent-base runner settings (design 9 프레임워크별 연결). Owner: W2.
+# Pair rows (agentbase / agentbase_aci) use this same file; only the OCR-ACI
+# tools and instructions are added for agentbase_aci.
+# max_steps / time_limit_s are provisional candidates (design 4: 미정, train 검증으로 확정).
+framework: agent-base
+install: "pip install -e /home/prml/workspace/agent-base into .venv (editable, no code copy)"
+task_version: 1
+instructions_version: 1          # + OCR-ACI rows only
+max_steps: 20                    # agent-base AgentConfig.max_steps (one tool call per step), provisional
+time_limit_s: 1200               # wall-clock limit for the sandboxed process, provisional
+temperature: 0.0
+reasoning_effort:
+  local: none                    # ollama thinking off
+  gateway: null                  # provider default
+llm_timeout_s: 300
+llm_retries: 3
+perception: llm                  # PerceptionModule(llm=llm); montage only on observe(1)
+feedback:
+  provider: last_tool_output     # whole previous tool output as FeedbackItem(passed=True, actual=output)
+  show_passed: true              # FieldMask(show_passed=True)
+  feedback_every_step: true
+instructions_delivery: "appended to Task.instruction after the task text (+ OCR-ACI rows only)"
+base_tools: [write_file, read_file, run_shell]   # agent_base.env.workspace.WorkspaceEnv tools, both rows
+shell_timeout_s: 120
+stop_on_submit: true             # episode ends at the next observe() after a submission appears (both rows)
+web_browsing: false              # agent-base has no web or MCP tools
+mcp: false
