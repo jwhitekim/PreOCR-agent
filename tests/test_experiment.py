@@ -565,3 +565,98 @@ def test_cli_has_no_self_loop_entry(monkeypatch):
     with pytest.raises(SystemExit) as e:
         evaluate.main()
     assert e.value.code == 0
+
+
+# --- W2 runner connection (tasks 161) ---------------------------------------
+def _w2_fake_run(calls):
+    """Stands in for W2 run_photo: writes record.json with W2's own make_key at W2's path."""
+    from preocragent.runners import run as R
+    from preocragent.runners import task as T
+
+    def run_fn(condition, model, engine, rep, photo_id, split, out_root, *, data_root):
+        calls.append((condition, photo_id))
+        key = R.make_key(condition, model, engine, rep, photo_id)
+        pdir = T.photo_dir(Path(out_root).resolve(), condition, model, engine, rep, photo_id)
+        write_record(pdir, key, "not_submitted", line_ids=[])
+    return run_fn
+
+
+def test_w2_real_config_hash_and_w3_resume_use_the_same_key(setup):
+    """W2 cell_config_hash (no LLM, no OCR model) keys the records; W3 resume then skips them."""
+    from preocragent.runners import run as R
+
+    path, m = setup
+    calls = []
+    fr = ex.FunctionRunner(_w2_fake_run(calls), lambda d, **k: None, m["out"], refused=(R.ConfigHashMismatch,))
+    st = ex.cmd_run(run_ns(path, only=["agentbase", "agentbase_aci"]), runners={"agent-base": fr},
+                    baseline_fn=lambda ns: None)  # default hash_of = W2 cell_config_hash
+    assert len(calls) == 16 and all(s[3] == "ok" for s in st if s[0].startswith("agentbase"))
+    for cond in ("agentbase", "agentbase_aci"):
+        h, _ = R.cell_config_hash(cond, "qwen3.8:27b", "easyocr")
+        pdir = ex.photo_dir(m["out"], cond, "qwen3.8:27b", "easyocr", 0, "pa")
+        key = ex.read_record(pdir)["key"]
+        assert key["config_hash"] == h
+        assert ex.resume_action(pdir, key) == ("skip", 1) and R.resume_action(pdir, key) == "skip"
+    calls.clear()
+    st = ex.cmd_run(run_ns(path, only=["agentbase", "agentbase_aci"]), runners={"agent-base": fr},
+                    baseline_fn=lambda ns: None)
+    assert calls == [] and all("skip=4" in s[4] for s in st if s[0].startswith("agentbase"))
+
+
+def test_config_hash_mismatch_from_runner_is_counted_not_overwritten(setup):
+    from preocragent.runners.run import ConfigHashMismatch
+
+    path, m = setup
+
+    def run_fn(condition, model, engine, rep, photo_id, *a, **k):
+        if photo_id == "pa":
+            raise ConfigHashMismatch("other hash")
+        pdir = ex.photo_dir(m["out"], condition, model, engine, rep, photo_id)
+        write_record(pdir, {"condition": condition, "model": model, "engine": engine, "config_hash": "h",
+                            "rep": rep, "photo_id": photo_id}, "submitted", line_ids=[])
+    fr = ex.FunctionRunner(run_fn, lambda d, **k: None, m["out"], refused=(ConfigHashMismatch,))
+    st = ex.cmd_run(run_ns(path, only=["agentbase"]), runners={"agent-base": fr}, baseline_fn=lambda ns: None,
+                    hash_of=lambda mm, c: ("h", {}))
+    row = [s for s in st if s[0] == "agentbase" and s[1] == "qwen3.8:27b"][0]
+    assert "refused_by_runner=1" in row[4] and "ran=3" in row[4]
+    assert ex.read_record(ex.photo_dir(m["out"], "agentbase", "qwen3.8:27b", "easyocr", 0, "pa")) is None
+
+
+def test_frameworks_without_runner_block_only_their_cells(setup):
+    path, m = setup
+
+    def cell_hash(condition, model, engine):
+        if condition.startswith("openhands"):
+            raise FileNotFoundError("config/runners/openhands.yaml")
+        return "h" + condition[:3], {"task_version": 1, "instructions_version": 1}
+    runner = FakeRunner()
+    st = ex.cmd_run(run_ns(path), runners={"agent-base": runner}, baseline_fn=lambda ns: None,
+                    hash_of=ex.runner_hash_of(cell_hash))
+    by = {(s[0], s[1]): s[3] for s in st}
+    assert by[("openhands", "qwen3.8:27b")].startswith("blocked: run settings")
+    assert by[("agentbase", "qwen3.8:27b")] == "ok" and len(runner.calls) == 16
+
+    class NotWired(FakeRunner):
+        def run_photo(self, task):
+            raise NotImplementedError("runner for 'openhands' is not implemented yet")
+    m_out = Path(m["out"])
+    st = ex.cmd_run(run_ns(path, only=["openhands"]), runners={"openhands": NotWired()},
+                    baseline_fn=lambda ns: None, hash_of=lambda mm, c: ("h", {}))
+    assert st[0][3].startswith("blocked: runner for openhands not implemented")
+    assert not (m_out / "openhands").exists()  # no error records burnt
+
+
+def test_manifest_versions_must_match_runner_config(setup):
+    path, m = setup
+    hash_of = ex.runner_hash_of(lambda c, mo, e: ("h", {"task_version": 2, "instructions_version": 1}))
+    res = ex.run_cell(m, cell(m), refs_of(m), FakeRunner(), hash_of=hash_of)
+    assert res["status"].startswith("blocked: run settings") and "task_version" in res["status"]
+
+
+def test_resolve_runners_connects_w2_functions(setup):
+    from preocragent.runners import run as R
+
+    path, m = setup
+    rs = ex.resolve_runners(m)
+    assert rs["agent-base"].run_fn is R.run_photo and rs["agent-base"].regrade_fn is R.regrade_photo
+    assert rs["agent-base"].out_root == m["out"] and rs["agent-base"].refused == (R.ConfigHashMismatch,)

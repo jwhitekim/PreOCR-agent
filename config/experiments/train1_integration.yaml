@@ -1,0 +1,38 @@
+# Integration check (tasks 164): train 1 photo, agent-base ± OCR-ACI, local main model.
+# Not the main experiment: separate out/report roots so train records never mix with valid200.
+#   CUDA_VISIBLE_DEVICES=1 .venv/bin/python -m preocragent experiment run --manifest config/experiments/train1_integration.yaml --main-model qwen3.8:27b
+#   .venv/bin/python -m preocragent experiment report|failures --manifest config/experiments/train1_integration.yaml --main-model qwen3.8:27b
+split: train
+root: data/b-mod
+photos: config/experiments/train1_seed0.txt
+photo_selection: {max_photos: 1, seed: 0}   # the list must equal select_photos(train, 1, 0)
+engine: easyocr
+reps: [0]
+out: trajectories/W3/integration/runs
+report_out: trajectories/W3/integration/report
+
+# Must name the same versions as config/runners/<framework>.yaml (checked at run time).
+judgment: config/judgment/easyocr.yaml
+task: config/runners/task_v1.md
+aci:
+  instructions: config/aci/instructions_v1.md
+  config: config/aci/default.yaml
+frameworks:
+  agent-base: {config: config/runners/agent_base.yaml}
+  openhands: {config: config/runners/openhands.yaml}
+  smolagents: {config: config/runners/smolagents.yaml}
+
+models:
+  main: {id: null, endpoint: local}   # pass --main-model
+
+conditions:
+  - {name: agentbase,     framework: agent-base, aci: false, models: [main]}
+  - {name: agentbase_aci, framework: agent-base, aci: true,  models: [main]}
+
+baselines:
+  out: trajectories/W3/integration/baselines
+  methods: [none]
+
+reference: none
+comparisons:
+  - [agentbase_aci, agentbase]

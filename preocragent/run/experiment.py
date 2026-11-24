@@ -266,40 +266,86 @@ class Runner(Protocol):
         """Re-grade a finished non-error record from the kept submission; write lines.jsonl only."""
 
 
+class RunnerRefused(RuntimeError):
+    """The runner refused a photo because its path holds a record of another config_hash."""
+
+
 class FunctionRunner:
     """Adapter from PhotoTask to W2's function API (`preocragent/runners/run.py`).
 
     run_fn(condition, model, engine, rep, photo_id, split, out_root, *, data_root)
     regrade_fn(photo_dir, *, data_root)
-    Both are injected; the leader confirms the final signatures when W2 reports.
+    `refused`: the runner's exception types meaning "other config_hash at this path"
+    (W2 `ConfigHashMismatch`); they are re-raised as RunnerRefused and never overwritten.
     """
 
-    def __init__(self, run_fn: Callable, regrade_fn: Callable, out_root: str | Path):
-        self.run_fn, self.regrade_fn, self.out_root = run_fn, regrade_fn, str(out_root)
+    def __init__(self, run_fn: Callable, regrade_fn: Callable, out_root: str | Path,
+                 refused: tuple[type[BaseException], ...] = ()):
+        self.run_fn, self.regrade_fn, self.out_root, self.refused = run_fn, regrade_fn, str(out_root), refused
 
     def run_photo(self, task: PhotoTask) -> None:
         k = task.key
-        self.run_fn(k["condition"], k["model"], k["engine"], k["rep"], k["photo_id"], task.split,
-                    self.out_root, data_root=task.root)
+        try:
+            self.run_fn(k["condition"], k["model"], k["engine"], k["rep"], k["photo_id"], task.split,
+                        self.out_root, data_root=task.root)
+        except self.refused as e:
+            raise RunnerRefused(str(e)) from e
 
     def grade_photo(self, task: PhotoTask) -> None:
         self.regrade_fn(task.photo_dir, data_root=task.root)
 
 
-def resolve_runners() -> dict[str, Runner]:
-    """Filled in when W2's runners are connected (design 9 `preocragent/runners/`)."""
-    return {}
+RUNNER_MODULES = {"agent-base": "agent_base", "openhands": "openhands", "smolagents": "smolagents"}
+
+
+def resolve_runners(manifest: dict) -> dict[str, Runner]:
+    """W2 runners for every framework whose runner module exists (design 9 `preocragent/runners/`).
+
+    Frameworks without a module get no runner; their cells report "blocked: no runner"
+    and the other cells still run.
+    """
+    import importlib.util
+
+    from ..runners.run import ConfigHashMismatch, regrade_photo, run_photo
+
+    out = {}
+    for fw, mod in RUNNER_MODULES.items():
+        if importlib.util.find_spec(f"preocragent.runners.{mod}") is not None:
+            out[fw] = FunctionRunner(run_photo, regrade_photo, manifest["out"], refused=(ConfigHashMismatch,))
+    return out
 
 
 HashOf = Callable[[dict, "Cell"], tuple[str, dict]]
 
 
 def default_hash_of(version_of: Callable[[str], str] = None, engine_settings_of=None) -> HashOf:
-    """config_hash computed here from the manifest's files. When W2's runner computes the
-    record key itself, inject its function instead so both sides use one definition."""
+    """Manifest-file hash, kept only for unit tests of the resume logic. Real runs use
+    `runner_hash_of` (W2 `cell_config_hash`, the single definition of config_hash)."""
     def f(manifest: dict, cell: "Cell") -> tuple[str, dict]:
         inputs = hash_inputs(manifest, cell, version_of or framework_version, engine_settings_of)
         return config_hash(inputs), inputs
+    return f
+
+
+def runner_hash_of(cell_hash: Callable | None = None) -> HashOf:
+    """config_hash from W2's `cell_config_hash(condition, model, engine)`.
+
+    Also checks that the manifest's task/instructions files are the versions the runner
+    config uses, so the manifest cannot describe a different run than the one recorded.
+    Raises FileNotFoundError when the framework config does not exist yet (cell blocked).
+    """
+    if cell_hash is None:
+        from ..runners.run import cell_config_hash as cell_hash
+
+    def f(manifest: dict, cell: "Cell") -> tuple[str, dict]:
+        h, inputs = cell_hash(cell.condition, cell.model_id, cell.engine)
+        want = {"task_version": Path(manifest["task"]).stem}
+        if cell.aci:
+            want["instructions_version"] = Path(manifest["aci"]["instructions"]).stem
+        for k, stem in want.items():
+            if inputs.get(k) is not None and stem.rsplit("_v", 1)[-1] != str(inputs[k]):
+                raise ValueError(f"manifest {k} {stem} != runner config {inputs[k]}")
+        return h, inputs
     return f
 
 
@@ -382,7 +428,7 @@ def run_cell(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]], runne
     hash_of = hash_of or default_hash_of(version_of, engine_settings_of)
     try:
         h, inputs = hash_of(manifest, cell)
-    except (FileNotFoundError, KeyError, subprocess.CalledProcessError) as e:
+    except (FileNotFoundError, KeyError, ValueError, subprocess.CalledProcessError) as e:
         return {"status": f"blocked: run settings not available ({type(e).__name__}: {e})"}
     tasks, actions = [], Counter()
     for pid, lines in refs.items():
@@ -406,6 +452,12 @@ def run_cell(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]], runne
         if action == "run":
             try:
                 runner.run_photo(task)
+            except RunnerRefused:  # other config_hash at this path: never overwrite
+                done["refused_by_runner"] += 1
+                continue
+            except NotImplementedError as e:  # framework runner not wired yet: block this cell only
+                return {"status": f"blocked: runner for {cell.framework} not implemented ({e})",
+                        "config_hash": h, **actions, **done}
             except Exception as e:  # infrastructure failure: keep it as an error record, go on
                 if not write_error_record(task, f"{type(e).__name__}: {e}"):
                     done["refused_by_runner"] += 1
@@ -458,11 +510,15 @@ def run_baseline_method(manifest: dict, method: str, photos: list[str], run_fn=N
 def cmd_run(a: argparse.Namespace, runners: dict[str, Runner] | None = None, baseline_fn=None,
             version_of: Callable[[str], str] = framework_version, engine_settings_of=None,
             hash_of: HashOf | None = None) -> list[tuple]:
+    """Without injected runners/hash this connects W2: runners from `resolve_runners` and
+    config_hash from W2 `cell_config_hash` (the same key `run_photo` writes)."""
     m = load_manifest(a.manifest)
     photos = read_photo_list(m["photos"])
     check_photo_list(m, photos)
     refs = reference_lines(m["root"], m["split"], photos)
-    runners = resolve_runners() if runners is None else runners
+    if hash_of is None and version_of is framework_version and engine_settings_of is None:
+        hash_of = runner_hash_of()
+    runners = resolve_runners(m) if runners is None else runners
     only = set(a.only or [])
     status = []
     for cell in expand_cells(m, getattr(a, "main_model", None)):
