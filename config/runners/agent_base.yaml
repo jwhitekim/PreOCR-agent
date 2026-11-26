@@ -4,7 +4,7 @@
 # max_steps / time_limit_s are provisional candidates (design 4: 미정, train 검증으로 확정).
 framework: agent-base
 install: "pip install -e /home/prml/workspace/agent-base into .venv (editable, no code copy)"
-task_version: 1
+task_version: 2
 instructions_version: 1          # + OCR-ACI rows only
 max_steps: 20                    # agent-base AgentConfig.max_steps (one tool call per step), provisional
 time_limit_s: 1200               # wall-clock limit for the sandboxed process, provisional

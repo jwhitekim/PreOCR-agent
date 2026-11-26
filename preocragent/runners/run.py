@@ -46,6 +46,14 @@ def _framework_module(framework: str):
         from . import agent_base
 
         return agent_base
+    if framework == "openhands":
+        from . import openhands
+
+        return openhands
+    if framework == "smolagents":
+        from . import smolagents
+
+        return smolagents
     raise NotImplementedError(f"runner for {framework!r} is not implemented yet")
 
 
@@ -176,11 +184,14 @@ def run_photo(condition: str, model: str, engine: str, rep: int, photo_id: str, 
             aci_url=server.url if server else None, llm=llm, environ=environ)
         history = None
         if server:
-            history = server.post("/get_history")
+            history = server.post("/run_record")
             record["aci"] = {"best_attempt": (history.get("best") or {}).get("attempt"),
                              "best_score": (history.get("best") or {}).get("score"),
                              "finished_reason": history.get("finished_reason"),
-                             "attempts_used": (history.get("budget") or {}).get("attempts_used")}
+                             "attempts_used": (history.get("budget") or {}).get("attempts_used"),
+                             # plan the server recorded at submit(), also when submit() followed an
+                             # automatic finish (budget / no_improvement / format_errors); used by regrade
+                             "submitted_plan": (history.get("submitted") or {}).get("plan")}
             server.stop()
             server = None
             record["ocr_calls"]["search"] = _search_ocr_calls(pdir / "attempts.jsonl", len(lines))
@@ -237,7 +248,9 @@ def regrade_photo(photo_dir: str | Path, *, data_root: str | Path = DEFAULT_DATA
     ocr = ocr or shared_engine(key["engine"])
     lines = T.photo_lines(data_root, rec["split"], key["photo_id"])
     originals = G.load_originals(data_root, lines)
-    history = {"finished_reason": (rec.get("aci") or {}).get("finished_reason")} if aci else None
+    aci_rec = rec.get("aci") or {}
+    history = ({"submitted": {"plan": aci_rec["submitted_plan"]} if aci_rec.get("submitted_plan") else None}
+               if aci else None)
     sub = G.collect_submission(pdir / "submission", aci, [l.line_id for l in lines], originals, aci_history=history)
     if rec["status"] == "submitted" and not sub.submitted:
         raise RuntimeError(f"{pdir}: record says submitted but the archived submission is gone ({sub.error})")

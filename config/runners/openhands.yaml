@@ -1,0 +1,30 @@
+# OpenHands runner settings (design 9 프레임워크별 연결). Owner: W2.
+# Pair rows (openhands / openhands_aci) use this same file; only the OCR-ACI
+# tools and instructions are added for openhands_aci.
+# max_steps / time_limit_s: same provisional values as agent_base.yaml and
+# smolagents.yaml (design 4: 미정, train 검증으로 확정).
+framework: openhands
+install: ".tools/venvs/oh: openhands-sdk 1.63.1 + openhands-tools 1.63.1 (W0 verified; changing it needs W0 re-check)"
+task_version: 2
+instructions_version: 1          # + OCR-ACI rows only
+max_steps: 20                    # Conversation(max_iteration_per_run): one agent step (LLM call) per iteration, provisional
+time_limit_s: 1200               # wall-clock limit for the sandboxed process, provisional
+temperature: 0.0
+reasoning_effort:
+  local: none                    # ollama thinking off
+  gateway: null                  # provider default
+capability_overrides:            # LLM(capability_overrides=...), design 9 W0 결과
+  local: {supports_vision: true, supports_reasoning_effort: true, supports_sampling_params: true}
+  gateway: {}
+llm_timeout_s: 300
+llm_retries: 3                   # LLM(num_retries)
+agent: "openhands.tools.preset.default.get_default_agent(llm, cli_mode=True)"   # CodeAct: terminal, file_editor, task_tracker, finish
+native_tool_calling: true
+condenser: sdk default (LLMSummarizingCondenser from get_default_agent)
+stuck_detection: true            # SDK default
+image_delivery: "first user Message: TextContent(task text) + one ImageContent(data URL PNG)"
+instructions_delivery: "appended to the first user message after the task text (+ OCR-ACI rows only); AgentContext.system_message_suffix unused"
+aci_tools: "custom ToolDefinitions view_photo/try_plan/get_history/submit calling preocragent.aci.client (JSON text observations)"
+stop_on_submit: true             # conversation paused at the event after a submission appears (both rows)
+web_browsing: false              # cli_mode=True drops BrowserToolSet
+mcp: false                       # Agent.mcp_config empty

@@ -10,7 +10,8 @@ writes the port number to --port-file (atomically), so the file doubles as a
 readiness signal. Requests are served one at a time.
 
 Endpoints (POST, JSON body): /view_photo, /try_plan ({"plan": ...}),
-/get_history, /submit. The response body is the tool's JSON. Internal errors
+/get_history, /submit, and /run_record (read by the runner after the episode, not an
+agent tool). The response body is the tool's JSON. Internal errors
 return HTTP 500 with {"error": "internal", "message": ...}.
 
 attempts.jsonl hand-over: every attempt (attempt 0, evaluated plans and
@@ -37,7 +38,7 @@ import cv2
 from ..agent import signals as sig
 from .session import AciConfig, PhotoSession, jsonl_writer
 
-ROUTES = ("view_photo", "try_plan", "get_history", "submit")
+ROUTES = ("view_photo", "try_plan", "get_history", "submit", "run_record")  # run_record: runner only
 MAX_BODY = 1 << 20
 
 

@@ -125,7 +125,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W2: run_agent.py를 삭제하고 모델 백엔드를 이행하며 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration)
 
 - [ ] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 + OCR-ACI 조건에서 도구를 import할 수 있으며 ACI 없는 조건에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
-- [ ] W2: agent-base를 패키지 의존성으로 설치해 제안 에이전트와 agent-base 에이전트의 ACI 없는 조건·+ OCR-ACI 조건을 구성하고, 같은 LLM·최대 턴·과제문에서 OCR-ACI 패키지만 다르며 agent-base 코드를 복사하지 않았는지 확인한다. (근거: AgentBasePackageDependency)
+- [x] W2: agent-base를 패키지 의존성으로 설치해 제안 에이전트와 agent-base 에이전트의 ACI 없는 조건·+ OCR-ACI 조건을 구성하고, 같은 LLM·최대 턴·과제문에서 OCR-ACI 패키지만 다르며 agent-base 코드를 복사하지 않았는지 확인한다. (근거: AgentBasePackageDependency)
 
 ## 5. baselines
 
@@ -158,7 +158,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [ ] W3: 무처리보다 악화된 사례를 필터·판단 신호 이력으로 분석하고, 선택 사례에 연구자가 사진을 보고 판단한 열화 특성을 정성 관찰로 붙인다(열화 유형별 집계 수치는 내지 않음, 2026-11-23 사용자 결정). (근거: ExperimentFailureAnalysis)
 - [ ] W3: 검증에서 설정·지침·프롬프트를 고정하고 B-MOD valid 테스트를 수행하며 예비 255줄 결과를 본 실험과 구분한다. (근거: ExperimentHeldOutEvaluation)
 
-- [ ] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
+- [x] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
 - [x] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. 기존 `spearman`은 동점을 인덱스 순서로 깨뜨려 동점인 신호에도 임의의 상관값을 내므로 평균 순위로 고치고 동점 테스트를 추가하며, 보고서의 `(subset)` = preliminary 문구는 200장 본 실험에 붙지 않게 고친다. (근거: ExperimentAnalysisMigration)
 - [x] W3: 실험 단위 테스트를 실행·보완하여 공통 사진 ID·실행 간 출력 격리·실패 포함 집계·서로 다른 설정의 재사용 차단을 검증한다. (근거: ExperimentManifestMigration)
 - [ ] W2·W3: W1·W2 통합 후 train 사진으로 agent-base ± OCR-ACI(핵심 경로)를 먼저, 이어서 OpenHands·smolagents ± OCR-ACI를 실제 실행해 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)

@@ -178,11 +178,17 @@ def run(spec: dict) -> dict:
         llm = LoggedLLM(make_llm(spec), log_dir / "llm_calls.jsonl")
         env = PhotoTaskEnv(spec["task_dir"], spec["aci"], shell_timeout=spec.get("shell_timeout", 120))
         agent = build_agent(llm, env, spec["max_steps"], str(log_dir))
-        try:
-            res = agent.run(Task(id=spec["task_id"], instruction=spec["instruction"]))
-            out.update(end="agent_done" if res.success else "max_steps", steps=res.steps)
-        except SubmissionReceived as e:
-            out.update(end="submitted", steps=e.steps_done)
+    except Exception as e:  # endpoint / environment / ACI client setup: infrastructure (design 9 status error)
+        out.update(end="runner_error", error=f"setup failed: {type(e).__name__}: {e}",
+                   traceback=traceback.format_exc(limit=5))
+        agent = None
+    try:
+        if agent is not None:
+            try:
+                res = agent.run(Task(id=spec["task_id"], instruction=spec["instruction"]))
+                out.update(end="agent_done" if res.success else "max_steps", steps=res.steps)
+            except SubmissionReceived as e:
+                out.update(end="submitted", steps=e.steps_done)
     except LLMCallError as e:
         out.update(end="llm_error", error=str(e), traceback=traceback.format_exc(limit=5))
     except Exception as e:  # malformed model output, tool wiring errors ...

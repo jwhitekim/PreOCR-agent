@@ -664,3 +664,20 @@ def test_real_server_process_round_trip(tmp_path, monkeypatch):
     recs = [json.loads(r) for r in (tmp_path / "attempts.jsonl").read_text().splitlines()]
     assert recs[0]["attempt"] == 0 and len(recs) == 2
     assert json.loads((task / "submission.json").read_text())["kind"] == "plan"
+
+
+def test_run_record_marks_submit_after_automatic_finish():
+    """Train pilot 2026-11-25: the search ended by no_improvement, then the agent called submit().
+
+    finished_reason keeps the first reason; run_record()["submitted"] carries the plan, also with
+    the history summary switched off (C-history ablation).
+    """
+    for cfg in (AciConfig(), with_components(history_summary=False)):
+        s, _ = make_session(n=2, cfg=cfg)
+        s.try_plan("resize:3")
+        s.try_plan("median:1")
+        assert s.run_record()["finished_reason"] == "no_improvement" and s.run_record()["submitted"] is None
+        s.submit()
+        rec = s.run_record()
+        assert rec["finished_reason"] == "no_improvement"
+        assert rec["submitted"] == {"status": "submitted", "attempt": 0, "plan": "none"}

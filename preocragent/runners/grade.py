@@ -99,9 +99,25 @@ def collect_submission(task: Path, aci: bool, line_ids: list[str], originals: di
             plan = filters.validate_plan(filters.parse_plan(doc.get("plan") or []))
         except Exception as e:  # forged or corrupt file: not a submission
             return Submission(None, error=f"invalid submission.json: {e}")
-        if aci_history is not None and aci_history.get("finished_reason") != "submitted":
-            # task/ is writable; only a submission the ACI server recorded counts
-            return Submission(None, error="submission.json present but the ACI server has no submit() record")
+        if aci_history is not None:
+            # task/ is writable; only the plan the ACI server recorded at submit() counts.
+            # aci_history is the server's /run_record; `submitted` is set even when submit() came
+            # after an automatic finish, whose finished_reason stays budget / no_improvement / ...
+            if not aci_history.get("submitted"):
+                return Submission(None, error="submission.json present but the ACI server has no submit() record")
+            server_plan = aci_history["submitted"].get("plan")
+            if server_plan is None:
+                return Submission(None, error="the ACI server record has no submitted plan")
+            try:
+                # the server's plan key for the empty (unprocessed) plan is "none"
+                server_plan = [] if server_plan in ("none", "") else filters.validate_plan(
+                    filters.parse_plan(server_plan))
+            except Exception as e:
+                return Submission(None, error=f"invalid plan in the ACI server record: {e}")
+            if filters.format_plan(server_plan) != filters.format_plan(plan):
+                return Submission(None, error=f"submission.json plan {filters.format_plan(plan)!r} differs from the "
+                                              f"plan the ACI server submitted {filters.format_plan(server_plan)!r}")
+            plan = server_plan
         return Submission("plan", plan=plan)
 
     out = task / "out"

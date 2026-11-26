@@ -175,11 +175,14 @@ out = {
   "home_dir": sorted(os.listdir("/home/prml")),
   "task": sorted(os.listdir(".")),
   "tmp": sorted(os.listdir("/tmp")),
+  "tools_envs": sorted(os.listdir(repo + "/.tools/venvs")) if os.path.isdir(repo + "/.tools/venvs") else None,
 }
 try:
     open(repo + "/data/b-mod/valid.easy").read(10); out["read_gt"] = True
 except OSError as e:
     out["read_gt"] = type(e).__name__
+if not os.path.exists(repo + "/.venv"):  # .tools/venvs/*: the child puts the repo root on sys.path
+    sys.path.insert(0, repo)
 try:
     from preocragent.aci import client; out["aci_client"] = True
 except Exception as e:
@@ -197,21 +200,23 @@ print(json.dumps(out))
 
 
 @needs_bwrap
+@pytest.mark.parametrize("framework", ["agent-base", "openhands", "smolagents"])
 @pytest.mark.parametrize("aci", [False, True])
-def test_sandbox_hides_repo_data_and_trajectories(data_root, tmp_path, aci):
+def test_sandbox_hides_repo_data_and_trajectories(data_root, tmp_path, aci, framework):
     td = T.prepare_task(T.photo_lines(data_root, "train", PID_A), data_root, f"iso{aci}", task_root=tmp_path / "t")
     env = {"OPENAI_BASE_URL": T.LOCAL_BASE_URL}
     if aci:
         env["PREOCR_ACI_URL"] = "http://127.0.0.1:9"
-    spec = T.SandboxSpec("agent-base", aci, td.task, tmp_path / "agent_log", env)
+    spec = T.SandboxSpec(framework, aci, td.task, tmp_path / "agent_log", env)
     p = run_in_sandbox(spec, PROBE % str(REPO))
     assert p.returncode == 0, p.stderr
     o = json.loads(p.stdout.strip().splitlines()[-1])
     assert o["cwd"] == str(td.task) and o["home"] == str(td.task)
     assert set(o["env"]) <= {"PATH", "HOME", "CUDA_VISIBLE_DEVICES", "OPENAI_BASE_URL", "OPENAI_API_KEY",
                              "PREOCR_ACI_URL", "PWD", "LC_CTYPE"}
-    assert o["workspace"] == sorted(["PreOCR-agent", "agent-base"])
-    expected_repo = {".venv"} | ({"preocragent"} if aci else set())
+    ab = framework == "agent-base"
+    assert o["workspace"] == sorted(["PreOCR-agent"] + (["agent-base"] if ab else []))
+    expected_repo = {".venv" if ab else ".tools"} | ({"preocragent"} if aci else set())
     assert set(o["repo"]) == expected_repo
     assert not o["data_exists"] and not o["bmod_list_exists"] and not o["traj_exists"]
     assert o["read_gt"] == "FileNotFoundError"
@@ -220,7 +225,11 @@ def test_sandbox_hides_repo_data_and_trajectories(data_root, tmp_path, aci):
     assert o["tmp"] == [td.task.relative_to("/tmp").parts[0]]
     assert o["aci_client"] is True if aci else o["aci_client"] == "ModuleNotFoundError"
     assert o["bmod_module"] == "ModuleNotFoundError"  # only preocragent/aci is bound
-    assert o["agent_base"].startswith(str(T.AGENT_BASE_SRC))
+    if ab:
+        assert o["agent_base"].startswith(str(T.AGENT_BASE_SRC))
+    else:
+        assert o["agent_base"] == "ModuleNotFoundError"
+        assert o["tools_envs"] == [T.FRAMEWORK_ENVS[framework].name]   # only this framework's env is bound
     assert set(o["home_dir"]) <= {".EasyOCR", "workspace", "anaconda3"}
 
 
@@ -421,9 +430,14 @@ def test_aci_submission_plan_applied_to_dataset_originals(data_root, tmp_path):
     assert not G.collect_submission(task, True, ids, orig).submitted
     (task / "submission.json").write_text(json.dumps({"kind": "plan", "plan": [{"tool": "resize", "level": 2}],
                                                       "attempt": 1}))
-    forged = G.collect_submission(task, True, ids, orig, aci_history={"finished_reason": "budget"})
+    forged = G.collect_submission(task, True, ids, orig, aci_history={"finished_reason": "budget", "submitted": None})
     assert not forged.submitted and "no submit()" in forged.error
-    sub = G.collect_submission(task, True, ids, orig, aci_history={"finished_reason": "submitted"})
+    sub = G.collect_submission(task, True, ids, orig,
+                               aci_history={"finished_reason": "submitted", "submitted": {"plan": "resize:2"}})
+    # submit() after an automatic finish keeps finished_reason (train pilot 2026-11-25, task v2)
+    late = G.collect_submission(task, True, ids, orig,
+                                aci_history={"finished_reason": "no_improvement", "submitted": {"plan": "resize:2"}})
+    assert late.submitted and late.describe(ids)["plan"] == "resize:2"
     assert sub.submitted and sub.describe(ids) == {"kind": "plan", "n_lines_submitted": 3, "plan": "resize:2"}
     seen = []
 
@@ -582,7 +596,7 @@ def test_cell_config_hash_is_per_cell_and_used_by_run_photo():
     assert len(h1) == 12 and h1 != h0
     assert inp0["instructions_version"] is None and inp0["aci_config"] is None
     assert inp["instructions_version"] == 1 and inp["aci_config"] == T.ACI_CONFIG.read_text()
-    assert inp["task_version"] == 1 and inp["temperature"] == 0.0 and inp["model"] == "qwen3.8:27b"
+    assert inp["task_version"] == 2 and inp["temperature"] == 0.0 and inp["model"] == "qwen3.8:27b"
     assert inp["framework_version"] == T.framework_version("agent-base")
     assert R.cell_config_hash("agentbase_aci", "qwen3.6:35b-a3b", "easyocr")[0] != h1
     # photo and rep do not enter the hash
@@ -600,3 +614,208 @@ def test_hashed_engine_settings_equal_the_real_grading_engine():
 def test_sandbox_refuses_relative_paths(tmp_path):
     with pytest.raises(ValueError):
         T.bwrap_argv(T.SandboxSpec("agent-base", False, tmp_path / "task", Path("rel/agent_log"), {}))
+
+
+def test_aci_submission_must_match_the_plan_the_server_submitted(data_root, tmp_path):
+    """QA D2: overwriting submission.json after submit() must not grade an unguarded plan."""
+    lines, orig = _originals(data_root)
+    ids = [l.line_id for l in lines]
+    task = tmp_path / "task"
+    task.mkdir()
+    (task / "submission.json").write_text(json.dumps({"kind": "plan", "plan": "resize:3,otsu:3", "attempt": 1}))
+    hist = {"finished_reason": "submitted", "submitted": {"status": "submitted", "attempt": 1, "plan": "bg_normalize:2"}}
+    sub = G.collect_submission(task, True, ids, orig, aci_history=hist)
+    assert not sub.submitted and "differs" in sub.error
+    no_plan = G.collect_submission(task, True, ids, orig, aci_history={"finished_reason": "submitted", "submitted": {"status": "submitted"}})
+    assert not no_plan.submitted and "no submitted plan" in no_plan.error
+    (task / "submission.json").write_text(json.dumps({"kind": "plan", "plan": [{"tool": "bg_normalize", "level": 2}],
+                                                      "attempt": 1}))
+    ok = G.collect_submission(task, True, ids, orig, aci_history=hist)
+    assert ok.submitted and ok.describe(ids)["plan"] == "bg_normalize:2"
+
+
+def test_setup_failures_are_infrastructure_errors(tmp_path, monkeypatch):
+    """QA D1: endpoint / environment setup failures end as runner_error -> status error (retried)."""
+    from preocragent.runners import agent_base_child as C
+
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    (tmp_path / "task" / "lines").mkdir(parents=True)
+    (tmp_path / "task" / "montage.png").write_bytes(b"x")
+    base = {"task_dir": str(tmp_path / "task"), "log_dir": str(tmp_path / "log"), "task_id": "t",
+            "instruction": "x", "aci": False, "max_steps": 2, "shell_timeout": 5}
+    out = C.run({**base, "llm": {"kind": "openai_compat", "model": "qwen3.8:27b", "temperature": 0.0,
+                                 "reasoning_effort": "none", "timeout": 5, "retries": 0}})
+    assert out["end"] == "runner_error" and G.decide_status(False, timed_out=False, end=out["end"]) == "error"
+    (tmp_path / "task" / "montage.png").unlink()
+    out = C.run({**base, "llm": {"kind": "scripted", "responses": {"perception": [], "planning": []}}})
+    assert out["end"] == "runner_error" and G.decide_status(False, timed_out=False, end=out["end"]) == "error"
+    # an exception raised while the agent runs stays an agent failure (not retried)
+    assert G.decide_status(False, timed_out=False, end="agent_exception") == "not_submitted"
+
+
+# --- OpenHands / smolagents end to end through the sandbox (scripted LLM) -------------------
+# The scripted LLM replaces only the HTTP call (`litellm.completion` / `chat.completions.create`),
+# so requests are built by the real framework and logged as they would be sent.
+
+SMOL_WRITE_ALL = ("Thought: write all lines.\n<code>\nimport cv2, glob, os\nos.makedirs('out', exist_ok=True)\n"
+                  "for p in glob.glob('lines/*'):\n"
+                  "    cv2.imwrite('out/' + os.path.basename(p) + '.png', cv2.cvtColor(cv2.imread(p), cv2.COLOR_BGR2GRAY))\n"
+                  "print(sorted(os.listdir('out')))\n</code>")
+SMOL_TOUCH = "Thought: submit.\n<code>\nimport pathlib\npathlib.Path('out/SUBMIT').touch()\nprint('ok')\n</code>"
+SMOL_DONE = "Thought: done.\n<code>\nfinal_answer('done')\n</code>"
+
+
+def _code(src):
+    return f"Thought: step.\n<code>\n{src}\n</code>"
+
+
+def _oh(name, **args):
+    return {"content": "", "tool_calls": [{"name": name, "arguments": args}]}
+
+
+OH_FINISH = _oh("finish", message="done")
+
+
+def _run_fw(data_root, tmp_path, condition, responses, override=None):
+    from preocragent.runners import openhands as OHR, smolagents as SMR
+
+    framework, _ = T.condition_info(condition)
+    mod = OHR if framework == "openhands" else SMR
+    cfg = {**T.framework_config(framework), "max_steps": 6, "time_limit_s": 240, **(override or {})}
+    llm = {**mod.llm_spec("qwen3.8:27b", cfg), "kind": "scripted", "responses": responses}
+    rec = R.run_photo(condition, "qwen3.8:27b", "easyocr", 0, PID_A, "train", tmp_path / "runs",
+                      data_root=data_root, ocr=FakeOcr(), llm=llm, config_override=override)
+    pdir = T.photo_dir(tmp_path / "runs", condition, "qwen3.8:27b", "easyocr", 0, PID_A)
+    calls = [json.loads(l) for l in (pdir / "agent_log/llm_calls.jsonl").read_text().splitlines()] \
+        if (pdir / "agent_log/llm_calls.jsonl").exists() else []
+    return rec, pdir, calls
+
+
+def _first_user_text(call):
+    for m in call["request"]["messages"]:
+        if m.get("role") == "user":
+            c = m["content"]
+            return c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+    return ""
+
+
+def _check_fw_record(rec, status, framework):
+    required = {"key", "split", "line_ids", "date", "framework", "framework_version", "model_endpoint",
+                "engine_settings", "status", "run_attempts", "submission", "turns", "tokens", "wall_time_s",
+                "llm_calls", "ocr_calls", "aci", "error"}
+    assert required <= set(rec)
+    assert rec["status"] == status, (rec.get("error"), rec.get("agent_end"))
+    assert rec["framework"] == framework
+    assert rec["framework_version"] == {"openhands": "1.63.1", "smolagents": "1.26.0"}[framework]
+    assert set(rec["tokens"]) == {"prompt", "completion", "cached_prompt"}
+
+
+def _assert_montage_once(calls):
+    """Every request carries exactly one image, in the first user message, the same montage each time."""
+    assert calls
+    for c in calls:
+        assert c["n_images"] == 1, c["images"]
+        first_user = next(i for i, m in enumerate(c["request"]["messages"]) if m.get("role") == "user")
+        assert c["images"][0]["message"] == first_user
+    assert len({c["images"][0]["md5"] for c in calls}) == 1
+
+
+@needs_bwrap
+def test_e2e_smolagents_no_aci_submitted_and_montage_once(data_root, tmp_path):
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "smolagents", [SMOL_WRITE_ALL, SMOL_TOUCH, SMOL_DONE])
+    _check_fw_record(rec, "submitted", "smolagents")
+    assert rec["agent_end"] == "submitted" and rec["turns"] == 2 and rec["llm_calls"] == 2
+    assert rec["submission"]["n_lines_submitted"] == 3 and rec["aci"] is None
+    _assert_montage_once(calls)
+    text = _first_user_text(calls[0])
+    assert "How to submit: for every line image" in text and "view_photo" not in text
+    assert calls[0]["request"]["temperature"] == 0.0 and calls[0]["request"]["reasoning_effort"] == "none"
+    assert rec["tokens"]["prompt"] == 20
+
+
+@needs_bwrap
+def test_e2e_smolagents_not_submitted_and_turn_limit(data_root, tmp_path):
+    r1, _, _ = _run_fw(data_root, tmp_path / "a", "smolagents", [SMOL_WRITE_ALL, SMOL_DONE])
+    _check_fw_record(r1, "not_submitted", "smolagents")
+    assert r1["agent_end"] == "agent_done"
+    # at max_steps smolagents asks the model once more for a final answer
+    r2, _, _ = _run_fw(data_root, tmp_path / "b", "smolagents", [_code("print(1)")] * 2 + ["no answer"],
+                       override={"max_steps": 2})
+    _check_fw_record(r2, "turn_limit", "smolagents")
+    assert r2["turns"] == 2
+    r3, _, _ = _run_fw(data_root, tmp_path / "c", "smolagents", [])          # model endpoint fails
+    _check_fw_record(r3, "error", "smolagents")
+    assert r3["agent_end"] == "llm_error"
+
+
+@needs_bwrap
+def test_e2e_smolagents_aci_submitted_with_real_server(data_root, tmp_path):
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "smolagents_aci", [
+        _code("print(view_photo())"), _code("print(try_plan('resize:2'))"), _code("print(submit())"), SMOL_DONE])
+    _check_fw_record(rec, "submitted", "smolagents")
+    assert rec["aci"]["finished_reason"] == "submitted" and rec["aci"]["attempts_used"] == 2
+    assert rec["submission"]["kind"] == "plan" and rec["turns"] == 3
+    _assert_montage_once(calls)
+    text = _first_user_text(calls[0])
+    assert "OCR-ACI instructions" in text and "How to submit: call the `submit` tool" in text
+    # the full view_photo JSON reaches the next request
+    assert 'montage_line_ids' in json.dumps(calls[1]["request"]["messages"])
+
+
+@needs_bwrap
+def test_e2e_openhands_no_aci_submitted_and_montage_once(data_root, tmp_path):
+    cmd = WRITE_ALL + " && touch out/SUBMIT"
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "openhands", [_oh("terminal", command=cmd), OH_FINISH])
+    _check_fw_record(rec, "submitted", "openhands")
+    assert rec["agent_end"] == "submitted" and rec["turns"] == 1 and rec["llm_calls"] == 1
+    assert rec["submission"]["n_lines_submitted"] == 3 and rec["aci"] is None
+    _assert_montage_once(calls)
+    text = _first_user_text(calls[0])
+    assert "How to submit: for every line image" in text and "view_photo" not in text
+    req = calls[0]["request"]
+    assert req["temperature"] == 0.0 and req["reasoning_effort"] == "none"
+    tools = set(calls[0]["tool_names"])
+    assert {"terminal", "file_editor", "finish"} <= tools
+    assert not tools & {"view_photo", "try_plan", "get_history", "submit"}
+    assert not any("browser" in t for t in tools)
+
+
+@needs_bwrap
+def test_e2e_openhands_not_submitted_and_turn_limit(data_root, tmp_path):
+    r1, _, _ = _run_fw(data_root, tmp_path / "a", "openhands", [_oh("terminal", command="ls lines"), OH_FINISH])
+    _check_fw_record(r1, "not_submitted", "openhands")
+    assert r1["agent_end"] == "agent_done" and r1["turns"] == 2
+    r2, _, _ = _run_fw(data_root, tmp_path / "b", "openhands",
+                       [_oh("terminal", command=f"echo {i}") for i in range(3)], override={"max_steps": 2})
+    _check_fw_record(r2, "turn_limit", "openhands")
+    assert r2["turns"] == 2
+
+
+@needs_bwrap
+def test_e2e_openhands_aci_submitted_with_real_server(data_root, tmp_path):
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "openhands_aci", [
+        _oh("view_photo"), _oh("try_plan", plan="resize:2"), _oh("submit"), OH_FINISH])
+    _check_fw_record(rec, "submitted", "openhands")
+    assert rec["aci"]["finished_reason"] == "submitted" and rec["aci"]["attempts_used"] == 2
+    assert rec["turns"] == 3
+    _assert_montage_once(calls)
+    assert {"view_photo", "try_plan", "get_history", "submit"} <= set(calls[0]["tool_names"])
+    assert "OCR-ACI instructions" in _first_user_text(calls[0])
+    assert 'montage_line_ids' in json.dumps(calls[1]["request"]["messages"])
+
+
+def test_framework_configs_share_limits_and_pins():
+    """Pair rows read one file per framework; the three frameworks use the same limits and LLM settings."""
+    cfgs = {f: T.framework_config(f) for f in ("agent-base", "openhands", "smolagents")}
+    for f, c in cfgs.items():
+        assert c["framework"] == f and c["temperature"] == 0 and c["web_browsing"] is False and c["mcp"] is False
+        assert c["reasoning_effort"]["local"] == "none" and c["stop_on_submit"] is True
+    for k in ("task_version", "instructions_version", "max_steps", "time_limit_s", "llm_timeout_s", "llm_retries"):
+        assert len({c[k] for c in cfgs.values()}) == 1, k
+    assert cfgs["smolagents"]["executor"]["type"] == "local"
+    assert cfgs["openhands"]["capability_overrides"]["local"] == {
+        "supports_vision": True, "supports_reasoning_effort": True, "supports_sampling_params": True}
+    assert T.framework_version("openhands") == "1.63.1" and T.framework_version("smolagents") == "1.26.0"
+    for cond, (fw, aci) in T.CONDITIONS.items():
+        h, inputs = R.cell_config_hash(cond, "qwen3.8:27b", "easyocr")
+        assert inputs["framework"] == fw and (inputs["aci_config"] is not None) == aci

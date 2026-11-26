@@ -12,7 +12,7 @@
 | `preocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
 | `preocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`, 삭제 예정) |
 | `preocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
-| `preocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 에이전트 실행(`run_agent.py`, 삭제 예정), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
+| `preocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
 | `config/` | 에이전트 설정(`agent/default.yaml`·`image_only.yaml`·`no_reflection.yaml`, 모두 삭제 예정), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
 | `tests/` | 단위 테스트 |
 | `trajectories/` | 실행 산출물. git에서 제외한다 |
@@ -126,7 +126,7 @@ Tesseract 행은 기록으로만 남기며 실험 범위에서 제외한다(2026
 
 ### 현재 구현과 목표 실행기
 
-현재 `preocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). `run_agent.py`는 모델 ID·응답 모델 ID·토큰 사용량과 사진별 OCR·VLM 호출 수를 저장한다. 이 경로를 새 OpenHands·smolagents 실행과 구분한다.
+현재 `preocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). 기존 `run_agent.py`는 삭제했고, 에이전트 실행은 `preocragent/runners/`가 맡는다.
 
 2026-11-22 사용자 결정에 따라 제안 에이전트는 agent-base 에이전트 + OCR-ACI이다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, PreOCR-agent는 이를 의존성으로 설치해 쓰고 코드는 복사하지 않는다. 비교는 agent-base 에이전트 ± OCR-ACI와 OpenHands·smolagents 각각의 ± OCR-ACI로 하며, OpenHands·smolagents 짝 행은 같은 ACI의 일반화 확인 행이다(2026-11-22 사용자 결정). LLM은 7절에서 정한 로컬 주 모델과 게이트웨이 추가 모델 2개를 쓴다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번에는 W0에서 검증한 openhands-sdk 1.63.1과 smolagents 1.26.0을 쓴다(9절). 버전을 바꾸면 이미지 전달을 다시 검증한다. 주 모델은 로컬 ollama(`http://127.0.0.1:11434/v1`)로, 추가 모델 2개만 OpenAI 호환 게이트웨이로 호출하며, 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
 
@@ -469,7 +469,7 @@ W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2�
 
 `submit()` 응답은 `{"status": "submitted", "attempt": 1, "plan": "bg_normalize:2"}`이다. 서버는 `task/submission.json`에 `{"kind": "plan", "plan": [{"tool": "bg_normalize", "level": 2}], "attempt": 1}`을 쓴다. 다시 부르면 같은 응답을 돌려준다. 제출 뒤의 `try_plan`은 `finished`다.
 
-서버 HTTP는 `POST /view_photo`, `/try_plan`(본문 `{"plan": …}`), `/get_history`, `/submit`이다. 응답 본문은 위 JSON 그대로이며, 서버 내부 오류는 HTTP 500과 `{"error": "internal", "message": …}`로 돌려준다. `client.py`는 같은 이름의 함수 네 개를 제공하고 서버 주소를 환경 변수 `PREOCR_ACI_URL`에서 읽는다.
+서버 HTTP는 `POST /view_photo`, `/try_plan`(본문 `{"plan": …}`), `/get_history`, `/submit`이다. 응답 본문은 위 JSON 그대로이며, 서버 내부 오류는 HTTP 500과 `{"error": "internal", "message": …}`로 돌려준다. `client.py`는 같은 이름의 함수 네 개를 제공하고 서버 주소를 환경 변수 `PREOCR_ACI_URL`에서 읽는다. 실행기는 에피소드가 끝난 뒤 도구가 아닌 `POST /run_record`로 `best`·`budget`·`finished_reason`·`submitted`(`submit()` 응답 또는 `null`)를 읽는다. 이 엔드포인트는 구성요소 전환의 영향을 받지 않는다. 제출 여부는 `submitted`로 판정한다. `finished_reason`은 먼저 일어난 종료 이유를 유지하므로, 자동 종료(`budget` 등) 뒤에 `submit()`을 부르면 `submitted`로 바뀌지 않는다(2026-11-25 train 파일럿에서 확인).
 
 구성요소 전환(AciComponentToggles)은 `config/aci/default.yaml`의 `components`에 둔다. 기본값은 모두 `true`다.
 

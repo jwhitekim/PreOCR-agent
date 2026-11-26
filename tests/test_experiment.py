@@ -50,7 +50,7 @@ def setup(tmp_path):
     write_root(root)
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    for name, text in {"task_v1.md": "task", "instructions_v1.md": "inst", "aci.yaml": "budget: 6\n",
+    for name, text in {"task_v2.md": "task", "instructions_v1.md": "inst", "aci.yaml": "budget: 6\n",
                        "judgment.yaml": "score: {}\n", "agent-base.yaml": "temperature: 0.0\nmax_turns: 20\n",
                        "openhands.yaml": "temperature: 0.0\n", "smolagents.yaml": "temperature: 0.0\n"}.items():
         (cfg / name).write_text(text)
@@ -58,7 +58,7 @@ def setup(tmp_path):
     ex.write_photo_list(photos, ex.select_photo_ids(root, "valid", 4, 0))
     m = {"split": "valid", "root": str(root), "photos": str(photos), "photo_selection": {"max_photos": 4, "seed": 0},
          "engine": "easyocr", "reps": [0], "out": str(tmp_path / "runs"), "report_out": str(tmp_path / "report"),
-         "judgment": str(cfg / "judgment.yaml"), "task": str(cfg / "task_v1.md"),
+         "judgment": str(cfg / "judgment.yaml"), "task": str(cfg / "task_v2.md"),
          "aci": {"instructions": str(cfg / "instructions_v1.md"), "config": str(cfg / "aci.yaml")},
          "frameworks": {fw: {"config": str(cfg / f"{fw}.yaml")} for fw in ex.FRAMEWORKS},
          "models": {"main": {"id": "qwen3.8:27b", "endpoint": "local"},
@@ -628,7 +628,7 @@ def test_frameworks_without_runner_block_only_their_cells(setup):
     def cell_hash(condition, model, engine):
         if condition.startswith("openhands"):
             raise FileNotFoundError("config/runners/openhands.yaml")
-        return "h" + condition[:3], {"task_version": 1, "instructions_version": 1}
+        return "h" + condition[:3], {"task_version": 2, "instructions_version": 1}
     runner = FakeRunner()
     st = ex.cmd_run(run_ns(path), runners={"agent-base": runner}, baseline_fn=lambda ns: None,
                     hash_of=ex.runner_hash_of(cell_hash))
@@ -648,7 +648,7 @@ def test_frameworks_without_runner_block_only_their_cells(setup):
 
 def test_manifest_versions_must_match_runner_config(setup):
     path, m = setup
-    hash_of = ex.runner_hash_of(lambda c, mo, e: ("h", {"task_version": 2, "instructions_version": 1}))
+    hash_of = ex.runner_hash_of(lambda c, mo, e: ("h", {"task_version": 3, "instructions_version": 1}))
     res = ex.run_cell(m, cell(m), refs_of(m), FakeRunner(), hash_of=hash_of)
     assert res["status"].startswith("blocked: run settings") and "task_version" in res["status"]
 

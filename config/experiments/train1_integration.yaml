@@ -13,7 +13,7 @@ report_out: trajectories/W3/integration/report
 
 # Must name the same versions as config/runners/<framework>.yaml (checked at run time).
 judgment: config/judgment/easyocr.yaml
-task: config/runners/task_v1.md
+task: config/runners/task_v2.md
 aci:
   instructions: config/aci/instructions_v1.md
   config: config/aci/default.yaml

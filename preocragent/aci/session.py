@@ -430,6 +430,17 @@ class PhotoSession:
                              for s in self.states],
                 "budget": self._budget(), "finished": self.finished, "finished_reason": self.finished_reason}
 
+    def run_record(self) -> dict:
+        """Runner-only summary read after the episode (not an agent tool, not gated by components).
+
+        `submitted` is the submit() result or None. It is set whether submit() came before or after
+        the search finished by budget / no_improvement / format_errors, so the runner must use it
+        rather than `finished_reason`, which keeps the first finishing reason.
+        """
+        return {"best": {"attempt": self.best.attempt, "plan": self.best.plan.key, "score": _r(self.best.score)},
+                "budget": self._budget(), "finished": self.finished, "finished_reason": self.finished_reason,
+                "submitted": dict(self.submitted) if self.submitted else None}
+
     def submit(self) -> dict:
         if self.submitted is None:
             self._finish("submitted")
