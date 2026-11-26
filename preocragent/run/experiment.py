@@ -11,7 +11,12 @@ manifest, one photo_id per line). Agent conditions write one directory per
 photo, `<out>/<condition>/<model_slug>/<engine>/r<rep>/<photo_id>/`, holding
 the runner's `record.json` and `lines.jsonl` (design 9 "실행 기록"). A photo is
 resumed by its record key (condition, model, engine, config_hash, rep,
-photo_id), never by the mere existence of an output file. Comparison methods
+photo_id), never by the mere existence of an output file. A condition may run
+on a planned subset of the list (`photos: <name>` -> `photo_subsets`, e.g. the
+valid50 list for OpenHands/smolagents, 2026-11-26); its rows are scored and
+paired on those photos, and the report adds a table of every row on that
+subset. A model with `run: false` stays in the matrix but is neither run nor
+reported (extra gateway models until their number is decided). Comparison methods
 are read from `<baselines.out>/<method>/<engine>/` (W4, run_baseline format).
 
 Aggregation always starts from the reference lines of the photo list (B-MOD
@@ -115,13 +120,36 @@ def load_manifest(path: str | Path) -> dict:
     m.setdefault("baselines", {})
     m.setdefault("comparisons", [])
     m.setdefault("reference", "none")
+    m.setdefault("photo_subsets", {})
     for c in m["conditions"]:
         if c["framework"] not in FRAMEWORKS:
             raise SystemExit(f"condition {c['name']}: unknown framework {c['framework']!r}")
+        if c.get("photos") is not None and c["photos"] not in m["photo_subsets"]:
+            raise SystemExit(f"condition {c['name']}: photo subset {c['photos']!r} is not in photo_subsets")
     for meth in [*m["baselines"].get("methods", []), *m["baselines"].get("upper_bound", [])]:
         if meth not in BASELINE_METHODS:
             raise SystemExit(f"unknown baseline method {meth!r}")
     return m
+
+
+def subset_photo_ids(manifest: dict, name: str) -> list[str]:
+    return read_photo_list(manifest["photo_subsets"][name]["photos"])
+
+
+def check_photo_subsets(manifest: dict, photos: list[str]) -> None:
+    """Each planned subset (e.g. valid50 for OpenHands/smolagents, 2026-11-26) must be exactly
+    select_photos(split, max_photos=k, seed) and lie inside the common photo list, so its rows
+    are photo-paired with every main-table row on the same photos."""
+    for name, spec in manifest.get("photo_subsets", {}).items():
+        ids = subset_photo_ids(manifest, name)
+        sel = spec["selection"]
+        expected = select_photo_ids(manifest["root"], manifest["split"], sel["max_photos"], sel["seed"])
+        if ids != expected:
+            raise SystemExit(f"photo subset {name}: {spec['photos']} differs from select_photos("
+                             f"{manifest['split']}, max_photos={sel['max_photos']}, seed={sel['seed']})")
+        outside = set(ids) - set(photos)
+        if outside:
+            raise SystemExit(f"photo subset {name}: {len(outside)} photos are not in {manifest['photos']}")
 
 
 def model_slug(model_id: str) -> str:
@@ -144,6 +172,12 @@ class Cell:
     rep: int
     components: dict | None = None  # ACI component toggles (ablations only)
     ablation: str | None = None  # ablation label, e.g. "C-feedback"
+    photo_subset: str | None = None  # name in manifest["photo_subsets"]; None = the whole photo list
+
+    @property
+    def enabled(self) -> bool:
+        """Models with `run: false` stay in the matrix but are not run or reported."""
+        return bool(self.model.get("run", True))
 
     @property
     def model_id(self) -> str | None:
@@ -172,7 +206,8 @@ def expand_cells(manifest: dict, main_model: str | None = None) -> list[Cell]:
     for rep in manifest["reps"]:
         for c in manifest["conditions"]:
             for mdl in _models(manifest, c["models"], main_model):
-                cells.append(Cell(c["name"], c["framework"], bool(c["aci"]), mdl, manifest["engine"], rep))
+                cells.append(Cell(c["name"], c["framework"], bool(c["aci"]), mdl, manifest["engine"], rep,
+                                  photo_subset=c.get("photos")))
         abl = manifest.get("ablations") or {}
         if abl.get("run"):
             base = next(c for c in manifest["conditions"] if c["name"] == abl["base"])
@@ -183,6 +218,13 @@ def expand_cells(manifest: dict, main_model: str | None = None) -> list[Cell]:
                     cells.append(Cell(v["name"], base["framework"], True, mdl, manifest["engine"], rep,
                                       dict(v["components"]), v["label"]))
     return cells
+
+
+def cell_refs(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]]) -> dict[str, list[bmod.Line]]:
+    """Reference lines of the photos this cell runs on (its subset, in list order)."""
+    if not cell.photo_subset:
+        return refs
+    return {p: refs[p] for p in subset_photo_ids(manifest, cell.photo_subset)}
 
 
 # --- run identifier ------------------------------------------------------
@@ -425,6 +467,9 @@ def run_cell(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]], runne
     """Run or resume every listed photo of one cell. Returns action counts and a status line."""
     if not cell.model_id:
         return {"status": "pending: model not chosen yet (design 7, train pilot)"}
+    if not cell.enabled:
+        return {"status": "disabled: run: false for this model in the manifest"}
+    refs = cell_refs(manifest, cell, refs)
     hash_of = hash_of or default_hash_of(version_of, engine_settings_of)
     try:
         h, inputs = hash_of(manifest, cell)
@@ -515,6 +560,7 @@ def cmd_run(a: argparse.Namespace, runners: dict[str, Runner] | None = None, bas
     m = load_manifest(a.manifest)
     photos = read_photo_list(m["photos"])
     check_photo_list(m, photos)
+    check_photo_subsets(m, photos)
     refs = reference_lines(m["root"], m["split"], photos)
     if hash_of is None and version_of is framework_version and engine_settings_of is None:
         hash_of = runner_hash_of()
@@ -555,8 +601,9 @@ class Row:
     suspect: dict[str, int] = field(default_factory=dict)  # photo_id -> suspect lines
     engine_settings: list[dict] = field(default_factory=list)
     meta: dict = field(default_factory=dict)
-    subset: bool = False
+    subset: bool = False  # fewer photos than planned: preliminary
     pdirs: dict[str, Path] = field(default_factory=dict)
+    photo_subset: str | None = None  # planned subset of the photo list (not preliminary)
 
     @property
     def row_id(self) -> str:
@@ -573,7 +620,9 @@ def collect_agent_row(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line
     Records of another config_hash in the same path are not mixed in: the photo
     is treated as having no record (missing) and counted in meta["foreign_records"].
     """
-    row = Row(cell.condition, "ablation" if cell.ablation else "agent", cell.model_id, cell.rep, list(refs), {})
+    refs = cell_refs(manifest, cell, refs)
+    row = Row(cell.condition, "ablation" if cell.ablation else "agent", cell.model_id, cell.rep, list(refs), {},
+              photo_subset=cell.photo_subset)
     hashes, foreign = Counter(), 0
     for pid, lines in refs.items():
         pdir = photo_dir(manifest["out"], cell.condition, cell.model_id, cell.engine, cell.rep, pid)
@@ -638,7 +687,7 @@ def collect_rows(manifest: dict, refs: dict[str, list[bmod.Line]], main_model: s
         r = collect_baseline_row(manifest, method, refs, "baseline")
         rows += [r] if r else []
     for cell in expand_cells(manifest, main_model):
-        if cell.model_id:
+        if cell.model_id and cell.enabled:
             rows.append(collect_agent_row(manifest, cell, refs))
     for method in manifest["baselines"].get("upper_bound", []):
         r = collect_baseline_row(manifest, method, refs, "upper_bound")
@@ -780,6 +829,28 @@ def _num(v, nd=1) -> str:
     return "n/a" if v is None else f"{v:.{nd}f}"
 
 
+def subset_tables(manifest: dict, rows: list[Row], refs: dict[str, list[bmod.Line]]) -> dict:
+    """For each planned subset used by a row: every main-table row that covers it, scored on
+    the subset photos only, so subset rows can be read against the others on the same photos."""
+    out = {}
+    for name in dict.fromkeys(r.photo_subset for r in rows if r.photo_subset):
+        ids = subset_photo_ids(manifest, name)
+        sub_refs = {p: refs[p] for p in ids}
+        part = []
+        for r in rows:
+            if r.kind not in ("baseline", "agent") or not set(ids) <= set(r.photos):
+                continue
+            d = {"row_id": r.row_id, "label": LABELS.get(r.name, r.name), "model": r.model, "rep": r.rep,
+                 "metrics": score_row(Row(r.name, r.kind, r.model, r.rep, ids, r.preds), sub_refs)}
+            if r.kind == "agent":
+                recs = [r.records.get(p) for p in ids]
+                d["submission_rate"] = sum(1 for x in recs if x and x.get("status") == "submitted") / len(ids)
+            part.append(d)
+        out[name] = {"photos": str(manifest["photo_subsets"][name]["photos"]), "n_photos": len(ids),
+                     "selection": manifest["photo_subsets"][name]["selection"], "rows": part}
+    return out
+
+
 def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Row], n_boot: int = 10000) -> dict:
     out = {"split": manifest["split"], "photo_list": str(manifest["photos"]), "n_photos": len(refs),
            "seed": (manifest.get("photo_selection") or {}).get("seed"), "engine": manifest["engine"],
@@ -793,7 +864,7 @@ def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Ro
     for r in rows:
         d = {"row_id": r.row_id, "name": r.name, "label": LABELS.get(r.name, r.name), "kind": r.kind,
              "model": r.model, "rep": r.rep, "n_photos": len(r.photos), "subset": r.subset,
-             "metrics": score_row(r, refs)}
+             "photo_subset": r.photo_subset, "metrics": score_row(r, refs)}
         if r.kind in ("agent", "ablation"):
             d["status"] = status_summary(r)
             d["cost"] = cost_summary(r)
@@ -804,6 +875,7 @@ def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Ro
             d["cost"] = {"ocr_per_photo": r.meta.get("ocr_calls", 0) / n, "sec_per_photo": r.meta.get("seconds", 0.0) / n}
         out["rows"].append(d)
         errs[id(r)] = photo_errors(r, refs)
+    out["photo_subsets"] = subset_tables(manifest, rows, refs)
     pairs = comparison_pairs(manifest, rows)
     tests = [paired_test(errs[id(a)], errs[id(b)], n_boot) for a, b in pairs]
     adj = holm([t.get("wilcoxon_p", 1.0) for t in tests]) if tests else []
@@ -832,7 +904,9 @@ def render_report(rep: dict) -> str:
             continue
         out += [f"## {title}", "", hdr, sep]
         for r in part:
-            if not r["subset"]:
+            if r.get("photo_subset") and not r["subset"]:  # planned subset (2026-11-26), not preliminary
+                tag = f" ({r['photo_subset']}: {r['n_photos']} of {rep['n_photos']} listed photos)"
+            elif not r["subset"]:
                 tag = ""
             elif r["kind"] == "upper_bound":  # Oracle runs on its own fixed subset (design 6), not a preliminary row
                 tag = f" ({r['n_photos']} of {rep['n_photos']} listed photos)"
@@ -842,6 +916,18 @@ def render_report(rep: dict) -> str:
             sub = _pct(r["status"]["submission_rate"]) if "status" in r else "−"
             rep_tag = f" r{r['rep']}" if r["rep"] not in (None, 0) else ""
             out.append(f"| {r['label']}{tag}{rep_tag} | {r['model']} | {r['n_photos']} | "
+                       + " | ".join(_pct(m.get(d, {}).get("cer")) for d in DIFFS)
+                       + f" | {_pct(m['all']['wer'])} | {sub} |")
+        out.append("")
+    for name, t in (rep.get("photo_subsets") or {}).items():
+        out += [f"## Rows on the {name} photos ({t['n_photos']} photos, {t['photos']}, "
+                f"select_photos max_photos={t['selection']['max_photos']} seed {t['selection']['seed']})", "",
+                "Every row that covers these photos, scored on them only (same photos, C6).", "", hdr, sep]
+        for r in t["rows"]:
+            m = r["metrics"]
+            sub = _pct(r["submission_rate"]) if "submission_rate" in r else "−"
+            rep_tag = f" r{r['rep']}" if r["rep"] not in (None, 0) else ""
+            out.append(f"| {r['label']}{rep_tag} | {r['model']} | {t['n_photos']} | "
                        + " | ".join(_pct(m.get(d, {}).get("cer")) for d in DIFFS)
                        + f" | {_pct(m['all']['wer'])} | {sub} |")
         out.append("")
@@ -892,6 +978,7 @@ def render_report(rep: dict) -> str:
 def _setup(a: argparse.Namespace):
     m = load_manifest(a.manifest)
     photos = read_photo_list(m["photos"])
+    check_photo_subsets(m, photos)
     refs = reference_lines(m["root"], m["split"], photos)
     return m, refs
 
@@ -907,7 +994,7 @@ def cmd_report(a: argparse.Namespace) -> dict:
     (out / "report.json").write_text(json.dumps(rep, indent=1), "utf-8")
     flat = []
     for r in rep["rows"]:
-        f = {k: r[k] for k in ("row_id", "name", "kind", "model", "rep", "n_photos", "subset")}
+        f = {k: r.get(k) for k in ("row_id", "name", "kind", "model", "rep", "n_photos", "subset", "photo_subset")}
         for d in DIFFS:
             if d in r["metrics"]:
                 f[f"cer_{d}"], f[f"wer_{d}"], f[f"missing_{d}"] = (r["metrics"][d]["cer"], r["metrics"][d]["wer"],

@@ -660,3 +660,133 @@ def test_resolve_runners_connects_w2_functions(setup):
     rs = ex.resolve_runners(m)
     assert rs["agent-base"].run_fn is R.run_photo and rs["agent-base"].regrade_fn is R.regrade_photo
     assert rs["agent-base"].out_root == m["out"] and rs["agent-base"].refused == (R.ConfigHashMismatch,)
+
+
+# --- planned photo subsets and model on/off (2026-11-26 실험 축소) ------------
+
+def with_subset(path, tmp_path, k=2, ids=None, disable_extra=False):
+    """Put openhands on a planned subset (select_photos(valid, k, 0)) and optionally switch extra models off."""
+    m = yaml.safe_load(Path(path).read_text())
+    sub = tmp_path / f"sub{k}.txt"
+    ex.write_photo_list(sub, ids if ids is not None else ex.select_photo_ids(m["root"], "valid", k, 0))
+    m["photo_subsets"] = {"small": {"photos": str(sub), "selection": {"max_photos": k, "seed": 0}}}
+    for c in m["conditions"]:
+        if c["name"] == "openhands":
+            c["photos"] = "small"
+    m["conditions"].append({"name": "openhands_aci", "framework": "openhands", "aci": True, "models": ["main"],
+                            "photos": "small"})
+    m["comparisons"].append(["openhands_aci", "openhands"])
+    if disable_extra:
+        m["models"]["extra"] = [{**x, "run": False} for x in m["models"]["extra"]]
+    Path(path).write_text(yaml.safe_dump(m))
+    return ex.load_manifest(path)
+
+
+@pytest.mark.skipif(not (REPO / "data/b-mod/valid.easy").exists(), reason="B-MOD lists not prepared")
+def test_valid50_list_is_reproducible_and_inside_valid200():
+    m = ex.load_manifest(REPO / "config/experiments/main.yaml")
+    ids = ex.subset_photo_ids(m, "valid50")
+    assert len(ids) == 50 and ids == ex.select_photo_ids(REPO / "data/b-mod", "valid", 50, 0)
+    assert m["photo_subsets"]["valid50"]["selection"] == {"max_photos": 50, "seed": 0}
+    main = ex.read_photo_list(REPO / m["photos"])
+    assert set(ids) <= set(main)
+    ex.check_photo_subsets({**m, "root": str(REPO / "data/b-mod"),
+                            "photo_subsets": {"valid50": {**m["photo_subsets"]["valid50"],
+                                                          "photos": str(REPO / "config/experiments/valid50_seed0.txt")}}},
+                           main)
+
+
+def test_main_manifest_reduced_matrix():
+    m = ex.load_manifest(REPO / "config/experiments/main.yaml")
+    cells = ex.expand_cells(m, main_model="qwen3.6:35b-a3b")
+    for c in cells:
+        assert c.photo_subset == (None if c.framework == "agent-base" else "valid50")
+    # extra gateway models are defined (agent-base pair only) but switched off until their number is decided
+    extra = [c for c in cells if c.model.get("endpoint") == "gateway"]
+    assert {c.condition for c in extra} == {"agentbase", "agentbase_aci"} and not any(c.enabled for c in extra)
+    assert {c.model_id for c in extra} == {"claude-haiku-5.5", "gpt-5-nano"}
+    assert all(c.enabled for c in cells if c.model.get("endpoint") == "local")
+    # run priority: agent-base core rows first
+    assert [c["name"] for c in m["conditions"]][:2] == ["agentbase", "agentbase_aci"]
+
+
+def test_subset_cells_run_and_resume_only_their_photos(setup, tmp_path):
+    path, m = setup
+    m = with_subset(path, tmp_path, k=2)
+    sub = ex.subset_photo_ids(m, "small")
+    assert len(sub) == 2 and set(sub) < set(ex.read_photo_list(m["photos"]))
+    status = {(c, mdl): (s, d) for c, mdl, _, s, d in go(path, FakeRunner(), dry_run=True)}
+    assert "run=2" in status[("openhands", "qwen3.8:27b")][1]
+    assert "run=4" in status[("agentbase", "qwen3.8:27b")][1]
+    r = FakeRunner()
+    ex.cmd_run(run_ns(path, only=["openhands"]), runners={"openhands": r}, baseline_fn=lambda ns: None,
+               version_of=versions, engine_settings_of=engine_settings)
+    assert sorted(p for p, _ in r.calls) == sorted(sub)
+    for p in set(ex.read_photo_list(m["photos"])) - set(sub):  # photos outside the subset are never touched
+        assert not ex.photo_dir(m["out"], "openhands", "qwen3.8:27b", "easyocr", 0, p).exists()
+
+
+def test_subset_list_must_match_select_photos_and_lie_inside_the_list(setup, tmp_path):
+    path, m = setup
+    photos = ex.read_photo_list(m["photos"])
+    m = with_subset(path, tmp_path, k=2)
+    ex.check_photo_subsets(m, photos)
+    wrong = [p for p in photos if p not in ex.subset_photo_ids(m, "small")][:2]
+    m2 = with_subset(path, tmp_path, k=2, ids=wrong)
+    with pytest.raises(SystemExit, match="differs from select_photos"):
+        ex.check_photo_subsets(m2, photos)
+    with pytest.raises(SystemExit):
+        go(path, FakeRunner())
+    m3 = with_subset(path, tmp_path, k=2)
+    with pytest.raises(SystemExit, match="not in"):
+        ex.check_photo_subsets(m3, photos[:1])
+    raw = yaml.safe_load(Path(path).read_text())
+    raw["conditions"][0]["photos"] = "nope"
+    Path(path).write_text(yaml.safe_dump(raw))
+    with pytest.raises(SystemExit, match="photo subset 'nope'"):
+        ex.load_manifest(path)
+
+
+def test_disabled_models_are_neither_run_nor_reported(setup, tmp_path):
+    path, m = setup
+    m = with_subset(path, tmp_path, disable_extra=True)
+    r = FakeRunner()
+    status = {(c, mdl): s for c, mdl, _, s, _ in go(path, r)}
+    assert status[("agentbase", "gpt-5-nano")].startswith("disabled")
+    assert status[("agentbase", "qwen3.8:27b")] == "ok"
+    assert not (Path(m["out"]) / "agentbase" / "gpt-5-nano").exists()
+    rows = ex.collect_rows(m, refs_of(m))
+    assert not any(row.model == "gpt-5-nano" for row in rows)
+    # switching it on again makes it part of the matrix
+    m["models"]["extra"] = [{**x, "run": True} for x in m["models"]["extra"]]
+    assert any(c.model_id == "gpt-5-nano" and c.enabled for c in ex.expand_cells(m))
+
+
+def test_report_scores_and_pairs_subset_rows_on_their_photos(filled, tmp_path):
+    path, m, aci, plain = filled
+    m = with_subset(path, tmp_path, k=2)
+    sub = ex.subset_photo_ids(m, "small")
+    oh, oha = cell(m, "openhands"), cell(m, "openhands_aci")
+    fill_cell(m, oh, {p: ("submitted", perfect(p), {}) for p in sub})
+    fill_cell(m, oha, {sub[0]: ("submitted", perfect(sub[0]), {}), sub[1]: ("not_submitted", None, {})})
+    refs = refs_of(m)
+    rows = ex.collect_rows(m, refs)
+    by = {r.row_id: r for r in rows}
+    o = by["openhands_aci__qwen3.8-27b__r0"]
+    assert o.photos == sub and not o.subset and o.photo_subset == "small"
+    st = ex.status_summary(o)
+    assert (st["n_photos"], st["submitted"], st["not_submitted"], st["submission_rate"]) == (2, 1, 1, 0.5)
+    rep = ex.build_report(m, refs, rows, n_boot=200)
+    paired = {(t["a"], t["b"]): t for t in rep["paired"]}
+    assert paired[("openhands_aci__qwen3.8-27b__r0", "openhands__qwen3.8-27b__r0")]["n_photos"] == 2
+    assert paired[("openhands_aci__qwen3.8-27b__r0", "none")]["n_photos"] == 2
+    assert paired[("agentbase_aci__qwen3.8-27b__r0", "none")]["n_photos"] == 4
+    t = rep["photo_subsets"]["small"]
+    ids = {r["row_id"] for r in t["rows"]}
+    assert {"none", "agentbase_aci__qwen3.8-27b__r0", "openhands__qwen3.8-27b__r0"} <= ids
+    agentbase_on_sub = next(r for r in t["rows"] if r["row_id"] == "agentbase__qwen3.8-27b__r0")
+    n_sub = sum(len(gt) for p in sub for _, _, gt in PHOTOS[p])
+    assert agentbase_on_sub["metrics"]["all"]["n_chars"] == n_sub
+    text = ex.render_report(rep)
+    assert "(small: 2 of 4 listed photos)" in text and "## Rows on the small photos" in text
+    assert "(subset)" not in text and "preliminary" not in text

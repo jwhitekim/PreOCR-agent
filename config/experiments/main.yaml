@@ -10,6 +10,10 @@ photos: config/experiments/valid200_seed0.txt
 photo_selection: {max_photos: 200, seed: 0}   # the list must equal select_photos(valid, 200, 0)
 engine: easyocr
 reps: [0]
+# Planned subsets of the photo list (2026-11-26 실험 축소). valid50 = select_photos(valid, 50, seed 0):
+# the first 50 of the same seed-0 shuffle that gives the 200, so it lies inside valid200_seed0.txt.
+photo_subsets:
+  valid50: {photos: config/experiments/valid50_seed0.txt, selection: {max_photos: 50, seed: 0}}
 out: trajectories/W3/runs
 report_out: trajectories/W3/report
 
@@ -28,17 +32,19 @@ models:
   # Local ollama main model, chosen by the train pilot (design 7):
   # qwen3.8:27b or qwen3.6:35b-a3b. Cells with id null are not run.
   main: {id: null, endpoint: local}
-  extra:   # gateway models, agent-base ± OCR-ACI only (2026-11-22)
-    - {id: claude-haiku-5.5, endpoint: gateway}
-    - {id: gpt-5-nano, endpoint: gateway}
+  extra:   # gateway models, agent-base ± OCR-ACI only (2026-11-22); 1-2 of them after the
+           # cost estimate (2026-11-26). run: false = defined but neither run nor reported.
+    - {id: claude-haiku-5.5, endpoint: gateway, run: false}
+    - {id: gpt-5-nano, endpoint: gateway, run: false}
 
+# Order = run priority: agent-base core rows first, OpenHands/smolagents (valid50) after (2026-11-26).
 conditions:
   - {name: agentbase,      framework: agent-base, aci: false, models: [main, extra]}
   - {name: agentbase_aci,  framework: agent-base, aci: true,  models: [main, extra]}
-  - {name: openhands,      framework: openhands,  aci: false, models: [main]}
-  - {name: openhands_aci,  framework: openhands,  aci: true,  models: [main]}
-  - {name: smolagents,     framework: smolagents, aci: false, models: [main]}
-  - {name: smolagents_aci, framework: smolagents, aci: true,  models: [main]}
+  - {name: openhands,      framework: openhands,  aci: false, models: [main], photos: valid50}
+  - {name: openhands_aci,  framework: openhands,  aci: true,  models: [main], photos: valid50}
+  - {name: smolagents,     framework: smolagents, aci: false, models: [main], photos: valid50}
+  - {name: smolagents_aci, framework: smolagents, aci: true,  models: [main], photos: valid50}
 
 # Comparison methods (W4): run_baseline output in <out>/<method>/<engine>/, shared by every model.
 baselines:
