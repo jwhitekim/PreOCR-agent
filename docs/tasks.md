@@ -51,7 +51,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] 라이선스 표기가 없는 AgenticIR 공개 코드를 쓰지 않고 논문 설명에 따라 직접 재구현하기로 한 사용자 결정(2026-11-22)을 기록한다. (근거: BaselineAgenticIr)
 - [x] 최종 보고를 2026-12-03 23:59까지 제출하는 CVPR 논문 형식 보고서로 확정하고 산출물 범위를 기록한다(2026-11-21 사용자 결정). (근거: DeliverablePaperStructure)
 - [x] 발표·최종 보고 일정 기준의 작업 우선순위와 축소 후보를 확정하고 기록한다(2026-11-22 사용자 결정: 핵심은 agent-base ± OCR-ACI 짝 비교와 RQ2, 일반화 확인·추가 모델·AgenticIR 재구현은 축소 후보). (근거: ExperimentSchedulePriority)
-- [ ] 축소를 결정하면 바뀌는 요구사항과 충족하지 못한 범위를 proposal·spec·tasks에 기록하고 실행 행렬을 갱신한다. (근거: ExperimentSchedulePriority)
+- [ ] 축소를 결정하면 바뀌는 요구사항과 충족하지 못한 범위를 proposal·spec·tasks에 기록하고 실행 행렬을 갱신한다. 2026-11-26 결정(design 7절 「실험 축소」)은 proposal·spec·design에 기록했고, 실행 행렬 갱신은 W3에 배정했다. (근거: ExperimentSchedulePriority)
 - [ ] W3가 인계한 본 실험 비용 추정을 사용자에게 보고하고 승인 여부를 기록한다. (근거: ExperimentBudgetEstimate)
 - [ ] ablation 단계에서 W3가 따로 추정한 ablation 비용을 사용자에게 보고하고 승인 여부를 기록한 뒤 ablation을 실행한다. (근거: ExperimentBudgetEstimate)
 - [x] 자체 루프(agent.py·run_agent.py·기존 agent YAML)를 삭제하기로 한 사용자 결정(2026-11-21)을 기록하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)

@@ -22,7 +22,7 @@ RQ2 실험은 SHALL OCR 신뢰도·사전 단어 비율과 실제 오류율의 �
 - THEN 열화 유형별·OCR 엔진 간 분석을 미충족으로 표시하고 논문 한계에 명시한다
 
 ### Requirement: ExperimentAciComparison
-주 비교 실험은 SHALL B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트(무처리·고정 파이프라인·Bui 등·DocRes)·AgenticIR(재구현)·agent-base 에이전트(ACI 없음과 + OCR-ACI)·범용 에이전트(OpenHands·smolagents 각각 ± OCR-ACI)의 CER/WER을 한 표에 보고하고 제출 완료율·효율 및 사진 단위 paired 비교를 함께 제시한다.
+주 비교 실험은 SHALL B-MOD valid의 같은 200장(seed 0)·EasyOCR·1회 실행으로 비에이전트(무처리·고정 파이프라인·Bui 등·DocRes)·AgenticIR(재구현)·agent-base 에이전트(ACI 없음과 + OCR-ACI)·범용 에이전트(OpenHands·smolagents 각각 ± OCR-ACI)의 CER/WER을 한 표에 보고하고 제출 완료율·효율 및 사진 단위 paired 비교를 함께 제시한다. 2026-11-26 축소 결정으로 OpenHands·smolagents 행은 같은 200장 중 50장 부분집합에서 보고하고 표에 그 범위를 표시한다.
 
 #### Scenario: 주 비교표 작성
 - GIVEN 공통 사진 집합·OCR 설정과 각 방법의 실행 결과가 있다
@@ -43,7 +43,7 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 - THEN OCR 텍스트·신뢰도 숨김, 신호 확인 없는 첫 유효 계획 채택, 이산 수준 대신 자유 파라미터 및 관련 검사 완화, 이력 요약 대신 전체 관찰 유지에 따른 정확도·비용 차이를 각각 보고한다
 
 ### Requirement: ExperimentMultipleLlms
-모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고 모델 ID·실행 설정을 기록하며, OpenHands·smolagents ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행한다(2026-11-22 사용자 결정).
+모델 비교 실험은 SHALL 여러 비전 입력 지원 LLM에서 agent-base 에이전트 ± OCR-ACI 짝 행을 반복하고 모델 ID·실행 설정을 기록하며, OpenHands·smolagents ± OCR-ACI 짝 행은 로컬 주 모델에서만 실행한다(2026-11-22 사용자 결정). 2026-11-26 축소 결정으로 추가 모델은 게이트웨이 모델 1~2개로 하고, 개수는 파일럿 비용 추정 뒤 정한다.
 
 #### Scenario: 필수 여러 LLM 비교
 - GIVEN 모델 목록은 design 7절의 결정(로컬 주 모델, 게이트웨이 추가 모델 claude-haiku-5.5·gpt-5-nano)을 따르며 모델별·프레임워크별 비전 전달을 검증한다
@@ -51,7 +51,7 @@ Ablation 실험은 SHALL 대표 에이전트인 agent-base 에이전트 + OCR-AC
 - THEN 각 모델에서 agent-base 에이전트 ± OCR-ACI 짝 행을 같은 모델·공통 설정으로 비교하고 OpenHands·smolagents 짝 행은 로컬 주 모델에서만 수행하며, 비에이전트와 원 논문 고정 설정의 AgenticIR 결과는 공통 사용하며 모델 ID·설정을 보고한다
 
 ### Requirement: ExperimentAgentComparison
-범용 에이전트 비교 실험은 SHALL OpenHands와 smolagents 각각에서 ACI 유무만 다른 두 조건을 같은 LLM·평가 대상·OCR 설정으로 비교하며, 범용 에이전트 비교 대상은 이 두 개로 한정한다.
+범용 에이전트 비교 실험은 SHALL OpenHands와 smolagents 각각에서 ACI 유무만 다른 두 조건을 같은 LLM·평가 대상·OCR 설정으로 비교하며, 범용 에이전트 비교 대상은 이 두 개로 한정한다. 2026-11-26 축소 결정으로 이 비교는 valid200 중 50장 부분집합에서 수행한다.
 
 #### Scenario: 두 프레임워크의 짝 비교
 - GIVEN OpenHands·smolagents의 버전·공통 설정과 OCR-ACI 전달 경로를 검증에서 고정했다
