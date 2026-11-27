@@ -824,3 +824,126 @@ def test_agenticir_model_column_reads_run_baseline_meta(setup):
             assert "did not run with the original paper models" not in text
         else:
             assert "did not run with the original paper models" in text and row.model in text
+
+
+# --- AgenticIR failed photos (run_baseline meta.failed_photos, C6) ----------
+
+def write_failed_agenticir(m, ids, failed):
+    """run_baseline (resume) output: failed photos left out of lines.jsonl, listed in meta.failed_photos."""
+    write_baseline(m, "agenticir", {p: {} for p in ids if p not in failed})
+    out = ex.baseline_dir(m, "agenticir") / "metrics.json"
+    doc = json.loads(out.read_text())
+    doc["meta"].update(method="agenticir", n_photos=len(ids), failed_photos={p: "RuntimeError: server down" for p in failed})
+    out.write_text(json.dumps(doc))
+
+
+def test_agenticir_failed_photo_is_scored_as_missing_not_subset(setup):
+    path, m = setup
+    m["baselines"]["methods"] = ["none", "agenticir"]
+    refs = refs_of(m)
+    ids = list(refs)
+    write_baseline(m, "none", {p: {} for p in ids})
+    write_failed_agenticir(m, ids, [ids[-1]])
+    row = ex.collect_baseline_row(m, "agenticir", refs, "baseline")
+    assert row.photos == ids and not row.subset and row.failed == [ids[-1]]
+    rep = ex.build_report(m, refs, ex.collect_rows(m, refs), n_boot=50)
+    r = next(x for x in rep["rows"] if x["name"] == "agenticir")
+    n_lost = len(refs[ids[-1]])
+    assert r["n_photos"] == len(ids) and not r["subset"]
+    assert r["metrics"]["all"]["n_missing"] == n_lost
+    assert r["metrics"]["all"]["char_errors"] == sum(len(l.text) for l in refs[ids[-1]])
+    assert r["failed_photos"] == [ids[-1]] and r["completion_rate"] == pytest.approx(3 / 4)
+    # the row stays in the paired comparisons against the reference (same photos)
+    assert any(t["a"] == "agenticir" and t["n_photos"] == len(ids) for t in rep["paired"])
+    text = ex.render_report(rep)
+    main = [l for l in text.split("## Main table")[1].split("##")[0].splitlines() if "stand" in l or "unknown" in l]
+    assert len(main) == 1 and "(subset)" not in main[0] and main[0].endswith("| 75.00% |")
+    assert "failed photos (scored as missing)" in text and "| 4 | 1 (25.00%) |" in text
+    # methods without failed_photos keep "−"
+    none_row = next(x for x in rep["rows"] if x["name"] == "none")
+    assert "failed_photos" not in none_row
+
+
+def test_baseline_without_records_for_some_photos_stays_subset(setup):
+    """Photos never run (neither in lines.jsonl nor failed) keep the row preliminary."""
+    path, m = setup
+    m["baselines"]["methods"] = ["none", "agenticir"]
+    refs = refs_of(m)
+    ids = list(refs)
+    write_failed_agenticir(m, ids[:3], [ids[2]])  # ids[3] never run
+    row = ex.collect_baseline_row(m, "agenticir", refs, "baseline")
+    assert row.photos == ids[:3] and row.subset and row.failed == [ids[2]]
+
+
+def test_failed_photo_outside_list_excludes_row(setup):
+    path, m = setup
+    refs = refs_of(m)
+    ids = list(refs)
+    write_failed_agenticir(m, ids, [])
+    out = ex.baseline_dir(m, "agenticir") / "metrics.json"
+    doc = json.loads(out.read_text())
+    doc["meta"]["failed_photos"] = {"elsewhere": "x"}
+    out.write_text(json.dumps(doc))
+    assert ex.collect_baseline_row(m, "agenticir", refs, "baseline") is None
+
+
+def test_baseline_run_retries_failed_photos_in_the_same_path(setup):
+    path, m = setup
+    photos = ex.read_photo_list(m["photos"])
+    calls = []
+
+    def run_fn(ns):  # W4 resume: reuse finished photos, retry the failed one (succeeds now)
+        calls.append(ns)
+        write_failed_agenticir(m, photos, [])
+
+    write_failed_agenticir(m, photos, [photos[-1]])
+    assert ex.run_baseline_method(m, "agenticir", photos, run_fn, dry_run=True) == "dry-run: would retry 1 failed photos"
+    assert ex.run_baseline_method(m, "agenticir", photos, run_fn) == "ok (retried 1 failed photos)"
+    assert len(calls) == 1 and calls[0].out == str(ex.baseline_dir(m, "agenticir")) and calls[0].method == "agenticir"
+    assert ex.run_baseline_method(m, "agenticir", photos, run_fn) == "skipped (complete)"
+
+    # still failing after the retry: reported, not hidden
+    write_failed_agenticir(m, photos, [photos[0]])
+    status = ex.run_baseline_method(m, "agenticir", photos, lambda ns: calls.append(ns))
+    assert status == "ok (retried 1 failed photos); 1 photos failed (scored as missing, C6)" and len(calls) == 2
+
+
+def test_baseline_run_refuses_other_photo_set_even_with_failed_photos(setup):
+    path, m = setup
+    photos = ex.read_photo_list(m["photos"])
+    calls = []
+    write_failed_agenticir(m, photos[:3], [photos[2]])  # covers 3 of 4 listed photos
+    assert ex.run_baseline_method(m, "agenticir", photos, calls.append).startswith("refused")
+    write_failed_agenticir(m, photos, [photos[0]])
+    doc_path = ex.baseline_dir(m, "agenticir") / "metrics.json"
+    doc = json.loads(doc_path.read_text())
+    doc["meta"]["failed_photos"]["elsewhere"] = "x"  # failed photo outside the list
+    doc_path.write_text(json.dumps(doc))
+    assert ex.run_baseline_method(m, "agenticir", photos, calls.append).startswith("refused")
+    assert calls == []
+
+
+def test_subset_table_uses_completion_rate_key_for_comparison_methods(setup, tmp_path):
+    """Subset table: comparison methods report completion_rate (output completion), agents submission_rate."""
+    path, m = setup
+    m = with_subset(path, tmp_path, k=2)
+    m["baselines"]["methods"] = ["none", "agenticir"]
+    refs = refs_of(m)
+    ids = list(refs)
+    sub = ex.subset_photo_ids(m, "small")
+    write_baseline(m, "none", {p: {} for p in ids})
+    write_failed_agenticir(m, ids, [sub[0]])
+    c = next(x for x in ex.expand_cells(m) if x.condition == "openhands")
+    fill_cell(m, c, {p: ("submitted", None, {}) for p in sub})
+    rep = ex.build_report(m, refs, ex.collect_rows(m, refs), n_boot=50)
+    t = rep["photo_subsets"]["small"]["rows"]
+    a = next(x for x in t if x["row_id"] == "agenticir")
+    assert "submission_rate" not in a and a["completion_rate"] == pytest.approx(1 / 2)
+    none = next(x for x in t if x["row_id"] == "none")
+    assert "submission_rate" not in none and "completion_rate" not in none
+    oh = next(x for x in t if x["row_id"].startswith("openhands__"))
+    assert oh["submission_rate"] == 1.0 and "completion_rate" not in oh
+    text = ex.render_report(rep)
+    assert text.count(ex.COMPLETION_NOTE) == 2  # under the main table and the subset table
+    part = text.split("## Rows on the small photos")[1].split("\n## ")[0]
+    assert any(l.startswith("| AgenticIR") or "agenticir" in l.lower() for l in part.splitlines() if l.endswith("| 50.00% |"))

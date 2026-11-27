@@ -532,14 +532,34 @@ def baseline_photos(out: Path) -> set[str] | None:
     return {json.loads(r)["photo_id"] for r in p.read_text("utf-8").splitlines() if r.strip()}
 
 
+def baseline_failed_photos(out: Path) -> set[str]:
+    """Photos run_baseline left out of lines.jsonl because their processing raised
+    (meta.failed_photos, resumable methods such as AgenticIR). They count as run, scored as missing (C6)."""
+    p = out / "metrics.json"
+    if not p.exists():
+        return set()
+    return set((json.loads(p.read_text("utf-8")).get("meta") or {}).get("failed_photos") or {})
+
+
 def run_baseline_method(manifest: dict, method: str, photos: list[str], run_fn=None, dry_run=False) -> str:
+    """Run one comparison method into its output path.
+
+    Output covering exactly the listed photos is skipped. Output whose scored photos plus
+    meta.failed_photos equal the listed photos is run again into the same path, so run_baseline
+    reuses the finished photo records and retries only the failed photos. Any other existing
+    photo set is refused and not overwritten."""
     out = baseline_dir(manifest, method)
     have = baseline_photos(out)
+    retry = set()
     if have is not None:
-        return "skipped (complete)" if have == set(photos) else (
-            f"refused: existing output covers {len(have)} other/partial photos; not overwritten")
+        failed = baseline_failed_photos(out) - have
+        if not failed and have == set(photos):
+            return "skipped (complete)"
+        if not failed or have | failed != set(photos):
+            return f"refused: existing output covers {len(have)} other/partial photos; not overwritten"
+        retry = failed
     if dry_run:
-        return "dry-run: would run"
+        return f"dry-run: would retry {len(retry)} failed photos" if retry else "dry-run: would run"
     if run_fn is None:
         from .run_baseline import cmd_run as run_fn
     sel = manifest["photo_selection"]
@@ -549,7 +569,9 @@ def run_baseline_method(manifest: dict, method: str, photos: list[str], run_fn=N
         run_fn(ns)
     except (SystemExit, Exception) as e:  # keep going; report what could not run
         return f"failed: {e if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}'}"
-    return "ok"
+    left = baseline_failed_photos(out)
+    status = f"ok (retried {len(retry)} failed photos)" if retry else "ok"
+    return status + (f"; {len(left)} photos failed (scored as missing, C6)" if left else "")
 
 
 def cmd_run(a: argparse.Namespace, runners: dict[str, Runner] | None = None, baseline_fn=None,
@@ -604,6 +626,7 @@ class Row:
     subset: bool = False  # fewer photos than planned: preliminary
     pdirs: dict[str, Path] = field(default_factory=dict)
     photo_subset: str | None = None  # planned subset of the photo list (not preliminary)
+    failed: list[str] = field(default_factory=list)  # baseline rows: photos that raised, scored as missing (C6)
 
     @property
     def row_id(self) -> str:
@@ -687,13 +710,17 @@ def collect_baseline_row(manifest: dict, method: str, refs: dict[str, list[bmod.
     meta = json.loads((out / "metrics.json").read_text("utf-8")).get("meta", {})
     rows = _read_jsonl(out / "lines.jsonl")
     have = {r["photo_id"] for r in rows}
-    outside = have - set(refs)
+    # Photos whose processing raised (run_baseline meta.failed_photos): run but without output.
+    # They stay in the row with every line deleted (C6), unlike photos that were never run.
+    failed = set(meta.get("failed_photos") or {}) - have
+    outside = (have | failed) - set(refs)
     if outside:
         print(f"warning: {method} has {len(outside)} photos outside the photo list; excluded from the report")
         return None
-    photos = [p for p in refs if p in have] if have < set(refs) else list(refs)
+    photos = [p for p in refs if p in have or p in failed]
     model = agenticir_model_label(meta) if method == "agenticir" else "−"
     row = Row(method, kind, model, None, photos, {}, meta=meta, subset=len(photos) < len(refs))
+    row.failed = [p for p in photos if p in failed]
     for r in rows:
         row.preds[r["line_id"]] = r.get("pred") or ""
         row.choices[r["photo_id"]] = str(r.get("choice") or r.get("plan") or method)
@@ -866,6 +893,8 @@ def subset_tables(manifest: dict, rows: list[Row], refs: dict[str, list[bmod.Lin
             if r.kind == "agent":
                 recs = [r.records.get(p) for p in ids]
                 d["submission_rate"] = sum(1 for x in recs if x and x.get("status") == "submitted") / len(ids)
+            elif "failed_photos" in r.meta:
+                d["completion_rate"] = sum(1 for p in ids if p not in r.failed) / len(ids)
             part.append(d)
         out[name] = {"photos": str(manifest["photo_subsets"][name]["photos"]), "n_photos": len(ids),
                      "selection": manifest["photo_subsets"][name]["selection"], "rows": part}
@@ -894,6 +923,9 @@ def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Ro
         else:
             n = max(len(r.photos), 1)
             d["cost"] = {"ocr_per_photo": r.meta.get("ocr_calls", 0) / n, "sec_per_photo": r.meta.get("seconds", 0.0) / n}
+            if "failed_photos" in r.meta:  # resumable method: photos may fail and count as missing (C6)
+                d["failed_photos"] = list(r.failed)
+                d["completion_rate"] = (len(r.photos) - len(r.failed)) / len(r.photos) if r.photos else 0.0
         out["rows"].append(d)
         errs[id(r)] = photo_errors(r, refs)
     out["photo_subsets"] = subset_tables(manifest, rows, refs)
@@ -903,6 +935,10 @@ def build_report(manifest: dict, refs: dict[str, list[bmod.Line]], rows: list[Ro
     for (a, b), t, p in zip(pairs, tests, adj):
         out["paired"].append({"a": a.row_id, "b": b.row_id, **t, "wilcoxon_p_holm": p})
     return out
+
+
+COMPLETION_NOTE = ("submitted column: for comparison methods it is the output completion rate (photos with output; "
+                   "failed photos are scored with every line deleted, C6); for agent rows it is the submission rate.")
 
 
 def render_report(rep: dict) -> str:
@@ -937,24 +973,30 @@ def render_report(rep: dict) -> str:
             else:
                 tag = " (subset)"
             m = r["metrics"]
-            sub = _pct(r["status"]["submission_rate"]) if "status" in r else "−"
+            sub = (_pct(r["status"]["submission_rate"]) if "status" in r
+                   else _pct(r["completion_rate"]) if "completion_rate" in r else "−")
             rep_tag = f" r{r['rep']}" if r["rep"] not in (None, 0) else ""
             out.append(f"| {r['label']}{tag}{rep_tag} | {r['model']} | {r['n_photos']} | "
                        + " | ".join(_pct(m.get(d, {}).get("cer")) for d in DIFFS)
                        + f" | {_pct(m['all']['wer'])} | {sub} |")
         out.append("")
+        if any("completion_rate" in r for r in part):
+            out += [COMPLETION_NOTE, ""]
     for name, t in (rep.get("photo_subsets") or {}).items():
         out += [f"## Rows on the {name} photos ({t['n_photos']} photos, {t['photos']}, "
                 f"select_photos max_photos={t['selection']['max_photos']} seed {t['selection']['seed']})", "",
                 "Every row that covers these photos, scored on them only (same photos, C6).", "", hdr, sep]
         for r in t["rows"]:
             m = r["metrics"]
-            sub = _pct(r["submission_rate"]) if "submission_rate" in r else "−"
+            sub = (_pct(r["submission_rate"]) if "submission_rate" in r
+                   else _pct(r["completion_rate"]) if "completion_rate" in r else "−")
             rep_tag = f" r{r['rep']}" if r["rep"] not in (None, 0) else ""
             out.append(f"| {r['label']}{rep_tag} | {r['model']} | {t['n_photos']} | "
                        + " | ".join(_pct(m.get(d, {}).get("cer")) for d in DIFFS)
                        + f" | {_pct(m['all']['wer'])} | {sub} |")
         out.append("")
+        if any("completion_rate" in r for r in t["rows"]):
+            out += [COMPLETION_NOTE, ""]
     agents = [r for r in rep["rows"] if "status" in r]
     if agents:
         out += ["## Task outcomes (denominator: listed photos)", "",
@@ -980,9 +1022,14 @@ def render_report(rep: dict) -> str:
                 "reported them. Seconds are the runner's task wall time.", ""]
     base = [r for r in rep["rows"] if "status" not in r]
     if base:
-        out += ["## Cost per photo (comparison methods)", "", "| method | OCR calls | seconds |", "| --- | --- | --- |"]
-        out += [f"| {r['label']} | {r['cost']['ocr_per_photo']:.1f} | {r['cost']['sec_per_photo']:.2f} |" for r in base]
-        out.append("")
+        out += ["## Cost per photo (comparison methods)", "",
+                "| method | photos | failed photos (scored as missing) | OCR calls | seconds |",
+                "| --- | --- | --- | --- | --- |"]
+        out += [f"| {r['label']} | {r['n_photos']} | "
+                + (f"{len(r['failed_photos'])} ({_pct(1 - r['completion_rate'])})" if "failed_photos" in r else "−")
+                + f" | {r['cost']['ocr_per_photo']:.1f} | {r['cost']['sec_per_photo']:.2f} |" for r in base]
+        out += ["", "Failed photos raised during processing and have no output; every line is scored as "
+                "deleted (C6). For these rows the submitted column is the share of photos with output.", ""]
     if rep["paired"]:
         out += ["## Paired comparisons (same photos)", "", rep["paired_method"] + ".", "",
                 "| A | B | photos | ΔCER (95% CI) | ΔWER (95% CI) | better/worse/tie | p | p (Holm) |",
@@ -1067,7 +1114,8 @@ def failure_rows(row: Row, ref_row: Row, refs, margin: float = 0.0) -> tuple[lis
         p = f["photo_id"]
         rec = row.records.get(p)
         f.update(difficulty=dominant_difficulty(refs[p]),
-                 status=(rec or {}).get("status", "missing") if row.kind in ("agent", "ablation") else "baseline",
+                 status=((rec or {}).get("status", "missing") if row.kind in ("agent", "ablation")
+                         else "failed" if p in row.failed else "baseline"),
                  choice=row.choices.get(p, "−"), suspect_lines=row.suspect.get(p, 0),
                  history=attempts_summary(row.pdirs[p]) if p in row.pdirs else "")
     cer = lambda t: t[0] / t[1] if t[1] else 0.0
