@@ -464,3 +464,123 @@ def test_agenticir_saved_config_is_a_marked_stand_in_stack_run():
     assert doc["vlm"]["stand_in"] is True and doc["llm"]["stand_in"] is True
     agent = air.from_config(doc)
     assert agent.llm.response_format == "json_schema"
+
+
+# --- item 140: parity across all six methods, ground-truth paths ------------
+
+def _stub_docres(restore=lambda page: 255 - page):
+    """DocResBaseline with the network replaced (keeps stacking, cutting and describe())."""
+    import torch
+
+    from preocragent.baselines.docres import DocResBaseline
+
+    d = object.__new__(DocResBaseline)
+    d.task, d.meta, d.device = "deblurring", {"fit": {"split": "train"}}, torch.device("cpu")
+    d.restore = restore
+    return d
+
+
+def test_every_method_in_run_baseline_shares_one_engine_and_ocrs_each_line_once(tmp_path):
+    lines, ph = photos(n_photos=2, n_lines=3)
+    engine = FakeEngine()
+    bases = {"none": Unprocessed(), "fixed": PlanBaseline("fixed", filters.parse_plan("resize:2")),
+             "bui": bui.BuiSelector(bui.SelectorCNN(), device="cpu"), "docres": _stub_docres(),
+             "agenticir": _agent({("noise", 0): "high"}, input_mode="stack"), "oracle": None}
+    assert set(bases) == set(rb.METHODS)
+    metas = {}
+    for name, base in bases.items():
+        before = engine.calls
+        m = rb.run_method(name, base, engine, "fake", lines, ph, tmp_path / name, resume=name in rb.RESUMABLE)
+        metas[name] = m["meta"]
+        assert m["meta"]["ocr_calls"] == engine.calls - before, name
+        expected = len(lines) * (len(oracle.CANDIDATES) if name == "oracle" else 1)
+        assert m["meta"]["ocr_calls"] == expected, name
+        assert m["meta"]["uses_ground_truth"] is (name == "oracle"), name
+        assert m["all"]["n_missing"] == 0, name
+        assert len((tmp_path / name / "lines.jsonl").read_text().splitlines()) == len(lines), name
+    assert len({json_dump(m["engine_settings"]) for m in metas.values()}) == 1
+    assert metas["none"]["engine_settings"] == engine.settings()
+
+
+def json_dump(x):
+    import json
+
+    return json.dumps(x, sort_keys=True)
+
+
+def test_docres_line_images_keep_their_size_and_order_through_the_stacked_page():
+    rng = np.random.default_rng(3)
+    ims = [(rng.random((h, w, 3)) * 255).astype(np.uint8) for h, w in ((48, 400), (40, 900), (52, 120))]
+    ims.append(ims[0][..., 0].copy())  # grayscale line
+    pages = []
+    out = _stub_docres(restore=lambda page: pages.append(page) or page).process("p", ims)
+    assert len(pages) == 1  # one restoration per photo
+    assert [o.shape[:2] for o in out] == [i.shape[:2] for i in ims]
+    assert all((o == i).all() for o, i in zip(out[:3], ims[:3]))
+    assert (out[3][..., 0] == ims[3]).all()
+
+
+def _text_attr_functions(path):
+    """Functions of a module that read a `.text` attribute, with the receivers."""
+    found = {}
+    for fn in ast.walk(ast.parse(Path(path).read_text())):
+        if isinstance(fn, ast.FunctionDef):
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Attribute) and n.attr == "text":
+                    found.setdefault(fn.name, set()).add(ast.unparse(n.value))
+    return found
+
+
+def test_ground_truth_is_read_only_by_scoring_and_the_oracle():
+    pkg = Path(rb.__file__).resolve().parents[1]
+    # 1) method code never reads labels: no `.text`, no split loading, no "gt" field
+    for path in sorted((pkg / "baselines").rglob("*.py")):
+        if path.name == "smoke.py":  # dev harness that calls run_method; not a method
+            continue
+        src = path.read_text()
+        assert not _text_attr_functions(path), path
+        tree = ast.parse(src)
+        imports = " ".join(ast.unparse(n) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)))
+        assert "bmod" not in imports and "metrics" not in imports, path
+        assert not any(isinstance(n, ast.Constant) and n.value in ("gt", "data/b-mod") for n in ast.walk(tree)), path
+    # 2) in the runner, a line's text (l./line.) is read only to check, score, and by the Oracle
+    lines_read = {fn for fn, recv in _text_attr_functions(rb.__file__).items() if recv & {"l", "line"}}
+    assert lines_read == {"load_photos", "corpus_cer", "_line_row", "run_method", "_oracle_photo"}
+    tree = ast.parse(Path(rb.__file__).read_text())
+    run = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "run_method")
+    uses = [n for n in ast.walk(run) if isinstance(n, ast.Attribute) and n.attr == "text"]
+    process = next(n for n in ast.walk(run) if isinstance(n, ast.Attribute) and n.attr == "process")
+    assert all(u.lineno > process.lineno for u in uses)  # only the final score_corpus, after processing
+    # 3) the baselines receive (photo_id, images); Line objects never reach process()
+    call = next(n for n in ast.walk(run) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "process")
+    assert [ast.unparse(a) for a in call.args] == ["pid", "images"]
+
+
+def test_docres_run_records_code_commit_and_weights_in_metrics_meta(tmp_path):
+    from preocragent.baselines import docres
+
+    lines, ph = photos(n_photos=1)
+    m = rb.run_method("docres", _stub_docres(), FakeEngine(), "fake", lines, ph, tmp_path)
+    import json
+
+    saved = json.loads((tmp_path / "metrics.json").read_text())["meta"]["describe"]
+    for key in ("code", "code_commit", "weights", "weights_source", "task", "input", "fit"):
+        assert key in saved, key
+    assert saved == m["meta"]["describe"] and saved["weights"] == ".tools/DocRes/checkpoints/docres.pkl"
+    if docres.WEIGHTS.exists():
+        assert len(saved["weights_sha256"]) == 64 and saved["weights_bytes"] > 0
+
+
+@pytest.mark.skipif(not __import__("preocragent.baselines.docres", fromlist=["WEIGHTS"]).WEIGHTS.exists(),
+                    reason="DocRes weights not downloaded")
+def test_docres_real_network_changes_pixels_but_keeps_line_geometry():
+    """Actual inference (not a source check): the restored lines differ from the input."""
+    from preocragent.baselines.docres import DocResBaseline
+
+    rng = np.random.default_rng(0)
+    ims = [np.clip(200 + rng.normal(0, 25, (48, 320, 3)), 0, 255).astype(np.uint8) for _ in range(2)]
+    for im in ims:
+        im[18:30, 40:280] = 40  # a dark text-like bar
+    out = DocResBaseline("deblurring").process("p", ims)
+    assert [o.shape for o in out] == [i.shape for i in ims]
+    assert any(np.abs(o.astype(int) - i.astype(int)).mean() > 0.5 for o, i in zip(out, ims))
