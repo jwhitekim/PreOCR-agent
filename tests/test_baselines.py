@@ -344,7 +344,123 @@ def test_agenticir_llm_server_error_falls_back_to_agenda_order(monkeypatch):
         raise requests.HTTPError("500 Server Error")
 
     monkeypatch.setattr(requests, "post", boom)
-    llm = OllamaLlm("stand-in")
+    llm = OllamaLlm("stand-in", retry_wait=0)
     order, raw = llm.schedule(["noise"], ["denoising"], "exp", failed=["denoising"])
     assert order is None and "HTTPError" in raw
     assert llm.log[-1]["error"].startswith("HTTPError")
+    assert len(calls) == 1 + llm.retries  # transient errors are retried before giving up
+
+
+def test_agenticir_task_without_tools_is_not_recorded_as_applied_and_terminates():
+    # haze is present but no dehazing tool is wired (paper Tab. 9 tools missing locally)
+    agent = _agent({("haze", 0): "high"})
+    tr = air.Trace()
+    out = agent.restore(_img(), tr)
+    done = tr.events[-1]
+    assert done["applied"] == [] and done["tool_calls"] == 0
+    assert any(e["event"] == "no_tool" for e in tr.events) and (out == _img()).all()
+
+
+class FlakyBaseline(SpyBaseline):
+    def __init__(self, fail=()):
+        super().__init__()
+        self.fail = set(fail)
+
+    def process(self, photo_id, images):
+        self.seen.append((photo_id, images))
+        if photo_id in self.fail:
+            raise RuntimeError("server down")
+        return images
+
+    def photo_log(self, pid):
+        return {"pid": pid}
+
+
+def test_resumable_run_reuses_photo_records_and_leaves_failures_missing(tmp_path):
+    lines, ph = photos(n_photos=3)
+    out = tmp_path / "res"
+    first = FlakyBaseline(fail={"p1"})
+    m = rb.run_method("agenticir", first, FakeEngine(), "fake", lines, ph, out, resume=True)
+    assert list(m["meta"]["failed_photos"]) == ["p1"] and m["all"]["n_missing"] == 3
+    assert {r.split()[0].split(".")[0] for r in (out / "predictions.txt").read_text().splitlines()} == {"p0", "p2"}
+    assert (out / "photos" / "p1.error.json").exists() and not (out / "photos" / "p1.json").exists()
+    second = FlakyBaseline()
+    m2 = rb.run_method("agenticir", second, FakeEngine(), "fake", lines, ph, out, resume=True)
+    assert [pid for pid, _ in second.seen] == ["p1"]  # only the failed photo is processed again
+    assert m2["meta"]["failed_photos"] == {} and m2["meta"]["resumed_photos"] == 2 and m2["all"]["n_missing"] == 0
+    assert m["meta"]["ocr_calls"] == 6 and m2["meta"]["ocr_calls"] == len(lines)  # reused records counted
+    assert len((out / "lines.jsonl").read_text().splitlines()) == len(lines)
+
+
+def test_resumable_run_refuses_another_configuration(tmp_path):
+    lines, ph = photos(n_photos=1)
+    rb.run_method("agenticir", FlakyBaseline(), FakeEngine(), "fake", lines, ph, tmp_path, resume=True)
+
+    class Other(FlakyBaseline):
+        def describe(self):
+            return {"method": "spy", "input_mode": "line"}
+
+    with pytest.raises(SystemExit, match="another configuration"):
+        rb.run_method("agenticir", Other(), FakeEngine(), "fake", lines, ph, tmp_path, resume=True)
+
+
+def test_agenticir_photo_log_has_trace_and_calls_but_no_transcriptions(tmp_path):
+    lines, ph = photos(n_photos=2, n_lines=2)
+    agent = _agent({("noise", 0): "high"}, input_mode="stack")
+    agent.vlm.log, agent.llm.log = [], []
+    rb.run_method("agenticir", agent, FakeEngine(), "fake", lines, ph, tmp_path, resume=True)
+    for pid in ("p0", "p1"):
+        rec = (tmp_path / "photos" / f"{pid}.json").read_text()
+        assert '"traces"' in rec and '"tool_calls"' in rec
+        log = rec.split('"log"', 1)[1]
+        assert not any(l.text in log or l.line_id in log for l in lines)
+    assert agent.traces == {}  # handed over per photo, not kept in memory
+
+
+def test_agenticir_config_only_accepts_marked_local_stand_ins():
+    base = {"input_mode": "stack", "vlm": {"backend": "ollama", "model": "m", "stand_in": True},
+            "llm": {"backend": "ollama", "model": "m", "stand_in": True}}
+    agent = air.from_config(base)
+    assert agent.input_mode == "stack" and agent.vlm.model == "m"
+    with pytest.raises(SystemExit, match="stand_in"):
+        air.from_config({**base, "llm": {"backend": "ollama", "model": "m"}})
+    with pytest.raises(SystemExit, match="backend"):
+        air.from_config({**base, "llm": {"backend": "gateway", "model": "gpt-4-1106-preview", "stand_in": False}})
+    assert "agenticir" in rb.METHODS and "agenticir" in rb.RESUMABLE
+
+
+def test_agenticir_schedule_uses_json_schema_with_both_fields(monkeypatch):
+    import requests
+
+    from preocragent.baselines.agenticir.models import OllamaLlm, schedule_schema
+
+    bodies = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": '{"thought": "t", "order": ["deraining", "denoising"]}'}}
+
+    monkeypatch.setattr(requests, "post", lambda url, json, timeout: bodies.append(json) or Resp())
+    llm = OllamaLlm("stand-in")
+    order, _ = llm.schedule(["noise", "rain"], ["denoising", "deraining"], "exp")
+    assert order == ["deraining", "denoising"]
+    fmt = bodies[0]["format"]
+    assert fmt == schedule_schema(["denoising", "deraining"]) and fmt["required"] == ["thought", "order"]
+    assert fmt["properties"]["order"]["items"]["enum"] == ["denoising", "deraining"]
+    # the Tab. 7 prompt itself is unchanged by the constraint
+    assert bodies[0]["messages"][0]["content"] == air_models.SCHEDULE_PROMPT.format(
+        degradations=["noise", "rain"], agenda=["denoising", "deraining"], experience="exp")
+    with pytest.raises(ValueError):
+        OllamaLlm("x", response_format="yaml")
+
+
+def test_agenticir_saved_config_is_a_marked_stand_in_stack_run():
+    root = Path(rb.__file__).resolve().parents[2]
+    doc = rb.load_yaml(root / "config/baselines/agenticir_easyocr.yaml")
+    assert doc["input_mode"] == "stack" and doc["fit"]["split"] == "train"
+    assert doc["vlm"]["stand_in"] is True and doc["llm"]["stand_in"] is True
+    agent = air.from_config(doc)
+    assert agent.llm.response_format == "json_schema"

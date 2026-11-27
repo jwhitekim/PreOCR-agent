@@ -1,0 +1,29 @@
+# AgenticIR re-implementation (Zhu et al., ICLR 2025), paper-only; see
+# _workspace/W4_agenticir_table.md for the paper-to-code mapping.
+# VLM/LLM below are stand-ins for the paper's fine-tuned DepictQA and GPT-4
+# (gpt-4-1106-preview); replacing them is a user decision (pending 2026-11-26).
+input_mode: stack            # leader decision 2026-11-26 (train check, W4_baseline.md item 4)
+vlm:
+  backend: ollama
+  model: qwen3.8:27b
+  stand_in: true
+llm:
+  backend: ollama
+  model: qwen3.8:27b
+  stand_in: true
+  response_format: json_schema   # not in paper, implementation choice (leader decision 2026-11-26)
+max_tool_calls: 30           # not in paper, implementation choice
+toolbox: wired subset, 12 of 33 Tab. 9 tools (leader decision 2026-11-26)
+fit:
+  split: train
+  max_photos: 3
+  seed: 0
+  engine_settings:
+    engine: easyocr
+    version: 1.7.2
+    lang: en
+    gpu: true
+    detector: null
+    recognizer: english_g2
+  rule: input mode and settings fixed on train (3 photos, seed 0); nothing is fitted to OCR CER
+  check: trajectories/W4/agenticir_check (stack vs line), trajectories/W4/agenticir_train3_schema

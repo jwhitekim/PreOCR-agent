@@ -659,6 +659,27 @@ def collect_agent_row(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line
     return row
 
 
+def agenticir_model_label(meta: dict) -> str:
+    """Model column of the AgenticIR row, read from run_baseline's metrics.json meta.describe.
+
+    "original paper setting" only when both roles (VLM, LLM) are recorded with stand_in false;
+    a stand-in model (e.g. a local ollama model replacing DepictQA / GPT-4) is named as such,
+    and missing records are reported as unknown instead of being assumed to be the paper models."""
+    d = meta.get("describe") or {}
+    roles = {r: d.get(r) for r in ("vlm", "llm")}
+    if not all(isinstance(v, dict) and v.get("model") for v in roles.values()):
+        return "unknown (models not recorded in metrics.json)"
+    if all(v.get("stand_in") is False for v in roles.values()):
+        return "original paper setting"
+    if roles["vlm"]["model"] == roles["llm"]["model"]:
+        names = f"{roles['vlm']['model']} (VLM, LLM)"
+    else:
+        names = f"VLM {roles['vlm']['model']}, LLM {roles['llm']['model']}"
+    flags = {r: v.get("stand_in") for r, v in roles.items()}
+    tag = "stand-in" if all(f is True for f in flags.values()) else f"stand-in flags {flags}"
+    return f"{tag}: {names}"
+
+
 def collect_baseline_row(manifest: dict, method: str, refs: dict[str, list[bmod.Line]], kind: str) -> Row | None:
     out = baseline_dir(manifest, method)
     if not (out / "metrics.json").exists():
@@ -671,7 +692,7 @@ def collect_baseline_row(manifest: dict, method: str, refs: dict[str, list[bmod.
         print(f"warning: {method} has {len(outside)} photos outside the photo list; excluded from the report")
         return None
     photos = [p for p in refs if p in have] if have < set(refs) else list(refs)
-    model = "original paper setting" if method == "agenticir" else "−"
+    model = agenticir_model_label(meta) if method == "agenticir" else "−"
     row = Row(method, kind, model, None, photos, {}, meta=meta, subset=len(photos) < len(refs))
     for r in rows:
         row.preds[r["line_id"]] = r.get("pred") or ""
@@ -890,6 +911,9 @@ def render_report(rep: dict) -> str:
            f"engine {rep['engine']}, one run per condition and model.", ""]
     if rep["ocr_settings_differ"]:
         out += ["**Warning: rows used different OCR settings; comparison is not valid (C3).**", ""]
+    for r in rep["rows"]:
+        if r["name"] == "agenticir" and r["model"] != "original paper setting":
+            out += [f"**Note: AgenticIR (re-implementation) did not run with the original paper models: {r['model']}.**", ""]
     for r in rep["rows"]:
         if len(r.get("config_hashes") or {}) > 1:
             out += [f"**Warning: {r['row_id']} mixes config_hash values {r['config_hashes']}; "

@@ -54,6 +54,7 @@ class AgenticIR:
         self.experience, self.run_tool, self.toolbox = experience, run_tool, toolbox
         self.max_tool_calls = max_tool_calls
         self.traces: dict[str, list[dict]] = {}
+        self._log_marks = {"vlm": 0, "llm": 0}
 
     # --- perception / reflection (DepictQA role) ----------------------------
 
@@ -116,8 +117,10 @@ class AgenticIR:
             if sev in PASS:
                 lows.append(out)
         if not outs:
+            # no tool ran (none wired for this task, or budget spent): the image is unchanged,
+            # so the subtask is not recorded as applied
             trace.add("no_tool", subtask=subtask)
-            return Candidate(cand.image, cand.done + (subtask,)), False
+            return Candidate(cand.image, cand.done), False
         if lows:
             return self.pick_best(lows, trace), True
         return self.pick_best(outs, trace), False
@@ -152,8 +155,12 @@ class AgenticIR:
         plan = self.schedule(degradations, agenda, trace) if agenda else []
         cand, state = Candidate(img, ()), {"tool_calls": 0}
         while plan:
+            before = cand.done
             cand, ok = self.dfs(cand, plan, degradations, trace, state)
             if ok:
+                break
+            if cand.done == before:  # nothing could be applied (e.g. no tool for the task): stop
+                trace.add("no_progress", plan=plan)
                 break
             plan = [t for t in plan if t not in cand.done]  # "the remaining plan for I" (implementation choice)
             trace.add("remaining", plan=plan, done=list(cand.done))
@@ -182,12 +189,26 @@ class AgenticIR:
         self.last_choice = ",".join(applied) or "none"
         return unstack(out, page.shape, spans)
 
+    def photo_log(self, photo_id: str) -> dict:
+        """Trace and VLM/LLM calls made since the previous photo (prompts and responses only,
+        no images); handed over once, then dropped from memory."""
+        traces = {k: self.traces.pop(k) for k in list(self.traces) if k == photo_id or k.startswith(photo_id + "#")}
+        calls = []
+        for role, client in (("vlm", self.vlm), ("llm", self.llm)):
+            log = getattr(client, "log", None)
+            if log is not None:
+                calls += log[self._log_marks[role]:]
+                self._log_marks[role] = len(log)
+        tool_calls = sum(e.get("tool_calls", 0) for t in traces.values() for e in t if e["event"] == "done")
+        return {"traces": traces, "model_calls": calls, "n_model_calls": len(calls), "tool_calls": tool_calls}
+
     def describe(self):
         return {"method": self.name, "reimplementation": True, "input_mode": self.input_mode,
                 "vlm": self.vlm.describe(), "llm": self.llm.describe(),
                 "experience": "paper B.1 (p21) verbatim" if self.experience == PAPER_EXPERIENCE else "custom",
                 "accept": ACCEPT, "pass": list(PASS), "exists": list(EXISTS),
                 "low_res_short_side": LOW_RES_SHORT_SIDE, "max_tool_calls": self.max_tool_calls,
+                "config": getattr(self, "config", None), "fit": getattr(self, "fit", None),
                 **T.provenance()}
 
 
@@ -217,3 +238,28 @@ def unstack(page: np.ndarray, in_shape, spans) -> list[np.ndarray]:
     """Cut a (possibly rescaled, e.g. x4 SR) page back into lines."""
     sy, sx = page.shape[0] / in_shape[0], page.shape[1] / in_shape[1]
     return [page[round(a * sy): round(b * sy), : round(w * sx)] for a, b, w in spans]
+
+
+def from_config(doc: dict) -> AgenticIR:
+    """Build from config/baselines/agenticir_<engine>.yaml.
+
+    Only local ollama models are wired; they are stand-ins for the paper's models
+    (fine-tuned DepictQA, GPT-4) and must be marked `stand_in: true`. Replacing the
+    paper models is a user decision (docs/specs/baselines BaselineAgenticIr).
+    """
+    from .models import OllamaLlm, OllamaVlm
+
+    for role in ("vlm", "llm"):
+        m = doc[role]
+        if m.get("backend") != "ollama":
+            raise SystemExit(f"agenticir {role}: only backend 'ollama' is wired (got {m.get('backend')!r})")
+        if m.get("stand_in") is not True:
+            raise SystemExit(f"agenticir {role}: an ollama model is a stand-in; set stand_in: true")
+    vlm = OllamaVlm(doc["vlm"]["model"], url=doc["vlm"].get("url", "http://127.0.0.1:11434"))
+    llm = OllamaLlm(doc["llm"]["model"], url=doc["llm"].get("url", "http://127.0.0.1:11434"),
+                    response_format=doc["llm"].get("response_format", "json_schema"))
+    agent = AgenticIR(vlm, llm, input_mode=doc["input_mode"],
+                      max_tool_calls=doc.get("max_tool_calls", MAX_TOOL_CALLS))
+    agent.config = {k: v for k, v in doc.items() if k != "fit"}
+    agent.fit = doc.get("fit", {})
+    return agent

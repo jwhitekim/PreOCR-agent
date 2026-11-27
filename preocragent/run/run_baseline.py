@@ -7,15 +7,22 @@
 
 `fit` uses a validation split only (B-MOD valid/test are refused) and writes
 config/baselines/<method>_<engine>.yaml. `run` methods: none, fixed, bui,
-docres, oracle. Every method's images go through one engine instance, and its
-settings are recorded in metrics.json (contract C3). The Oracle reads ground
-truth to choose and is marked uses_ground_truth.
+docres, agenticir, oracle. Every method's images go through one engine
+instance, and its settings are recorded in metrics.json (contract C3). The
+Oracle reads ground truth to choose and is marked uses_ground_truth.
+
+AgenticIR (re-implementation, config/baselines/agenticir_<engine>.yaml) is slow
+and calls a VLM/LLM, so its run keeps one record per photo under
+<out>/photos/ and resumes from them; a photo whose restoration raises is left
+out of lines.jsonl (scored as missing, contract C6) and listed in
+meta.failed_photos, and is retried by the next run.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from collections import Counter
 from pathlib import Path
@@ -32,7 +39,8 @@ from . import calibrate
 from .metrics import score_corpus, score_line
 
 HELD_OUT_SPLITS = {"valid", "test"}
-METHODS = ("none", "fixed", "bui", "docres", "oracle")
+METHODS = ("none", "fixed", "bui", "docres", "agenticir", "oracle")
+RESUMABLE = {"agenticir"}
 
 
 def load_photos(root, split, max_photos, seed):
@@ -71,51 +79,114 @@ def make_baseline(method: str, engine: str) -> Baseline:
         from ..baselines.docres import DocResBaseline
 
         return DocResBaseline(doc["task"], meta={"fit": doc.get("fit", {})})
+    if method == "agenticir":
+        from ..baselines.agenticir.workflow import from_config
+
+        return from_config(doc)
     raise ValueError(method)
 
 
 # --- run -----------------------------------------------------------------
 
-def run_method(method: str, baseline: Baseline | None, engine, engine_name: str, lines, photos, out: Path) -> dict:
+def _line_row(line, pid, choice, r) -> dict:
+    s = score_line(r.text, line.text)
+    return {"line_id": line.line_id, "photo_id": pid, "difficulty": line.difficulty, "choice": choice,
+            "gt": line.text, "pred": r.text, "confidences": r.confidences,
+            "char_errors": s.char_errors, "n_chars": s.n_chars,
+            "word_errors": s.word_errors, "n_words": s.n_words}
+
+
+def _check_resume_config(cache: Path, config: dict) -> None:
+    """Refuse to mix photo records made with another configuration."""
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / "_config.json"
+    text = json.dumps(config, sort_keys=True, default=str)
+    if path.exists():
+        if json.dumps(json.loads(path.read_text("utf-8")), sort_keys=True, default=str) != text:
+            raise SystemExit(f"{path} holds another configuration; use a new --out")
+    else:
+        path.write_text(json.dumps(config, indent=1, sort_keys=True, default=str), "utf-8")
+
+
+def _write_atomic(path: Path, doc: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, default=str), "utf-8")
+    os.replace(tmp, path)
+
+
+def run_method(method: str, baseline: Baseline | None, engine, engine_name: str, lines, photos, out: Path,
+               resume: bool = False) -> dict:
+    """Process, OCR and score every photo. With `resume`, one record per photo is kept in
+    out/photos/<photo_id>.json (rows, seconds, method log); existing records are reused,
+    and a photo whose processing raises is left out (missing) and retried next time."""
     out.mkdir(parents=True, exist_ok=True)
     preds: dict[str, str] = {}
     choices: Counter = Counter()
-    ocr_calls = 0
+    ocr_calls, failed, reused, photo_seconds = 0, {}, 0, 0.0
+    describe = {"method": "oracle", "candidates": len(oracle.CANDIDATES)} if method == "oracle" else baseline.describe()
+    settings = engine.settings() if hasattr(engine, "settings") else None
+    cache = out / "photos" if resume else None
+    if cache:
+        _check_resume_config(cache, {"method": method, "describe": describe, "engine_settings": settings})
     t0 = time.time()
     with open(out / "lines.jsonl", "w", encoding="utf-8") as fj:
         for pid, group, images in tqdm(photos, desc=f"{method}/{engine_name}"):
-            if method == "oracle":
-                results, choice, n = _oracle_photo(engine, group, images)
-                ocr_calls += n
+            rec_path = cache / f"{pid}.json" if cache else None
+            if rec_path and rec_path.exists():
+                rec = json.loads(rec_path.read_text("utf-8"))
+                reused += 1
             else:
-                processed = baseline.process(pid, images)  # images only
-                results = [engine(im) for im in processed]
-                ocr_calls += len(processed)
-                choice = getattr(baseline, "last_choice", None) or baseline.describe().get("plan", method)
-            choices[choice] += 1
-            for line, r in zip(group, results):
-                preds[line.line_id] = r.text
-                s = score_line(r.text, line.text)
-                fj.write(json.dumps({
-                    "line_id": line.line_id, "photo_id": pid, "difficulty": line.difficulty, "choice": choice,
-                    "gt": line.text, "pred": r.text, "confidences": r.confidences,
-                    "char_errors": s.char_errors, "n_chars": s.n_chars,
-                    "word_errors": s.word_errors, "n_words": s.n_words,
-                }, ensure_ascii=False) + "\n")
+                tp = time.time()
+                if method == "oracle":
+                    results, choice, n = _oracle_photo(engine, group, images)
+                else:
+                    try:
+                        processed = baseline.process(pid, images)  # images only
+                    except Exception as e:  # noqa: BLE001
+                        if not resume:
+                            raise
+                        failed[pid] = f"{type(e).__name__}: {e}"
+                        _write_atomic(cache / f"{pid}.error.json", {"photo_id": pid, "error": failed[pid],
+                                      "log": _photo_log(baseline, pid), "seconds": time.time() - tp})
+                        continue
+                    if len(processed) != len(group):
+                        raise RuntimeError(f"{method} returned {len(processed)} images for {len(group)} lines")
+                    results = [engine(im) for im in processed]
+                    n = len(processed)
+                    choice = getattr(baseline, "last_choice", None) or baseline.describe().get("plan", method)
+                rec = {"photo_id": pid, "choice": choice, "ocr_calls": n, "seconds": time.time() - tp,
+                       "rows": [_line_row(l, pid, choice, r) for l, r in zip(group, results)]}
+                if rec_path:
+                    rec["log"] = _photo_log(baseline, pid)
+                    _write_atomic(rec_path, rec)
+            ocr_calls += rec["ocr_calls"]  # reused records included: calls behind the reported predictions
+            photo_seconds += rec.get("seconds", 0.0)
+            choices[rec["choice"]] += 1
+            for row in rec["rows"]:
+                preds[row["line_id"]] = row["pred"]
+                fj.write(json.dumps(row, ensure_ascii=False) + "\n")
     with open(out / "predictions.txt", "w", encoding="utf-8") as fp:
         for line in lines:
             if line.line_id in preds:
                 fp.write(f"{line.line_id} {preds[line.line_id]}\n")
     metrics = score_corpus(((l.line_id, l.difficulty, l.text) for l in lines), preds).as_dict()
-    describe = {"method": "oracle", "candidates": len(oracle.CANDIDATES)} if method == "oracle" else baseline.describe()
     metrics["meta"] = {
         "method": method, "describe": describe, "uses_ground_truth": method == "oracle",
-        "engine": engine_name, "engine_settings": engine.settings() if hasattr(engine, "settings") else None,
+        "engine": engine_name, "engine_settings": settings,
         "n_photos": len(photos), "n_lines": len(lines), "ocr_calls": ocr_calls,
         "seconds": time.time() - t0, "choices": dict(choices.most_common()),
     }
+    if resume:
+        metrics["meta"].update(resumed_photos=reused, failed_photos=failed, photo_seconds_total=photo_seconds,
+                               n_photos_scored=len(photos) - len(failed))
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2), "utf-8")
     return metrics
+
+
+def _photo_log(baseline, pid: str):
+    """Per-photo method log (AgenticIR: trace and model calls; no images, no transcriptions)."""
+    fn = getattr(baseline, "photo_log", None)
+    return fn(pid) if fn else None
 
 
 def _oracle_photo(engine, group, images):
@@ -136,10 +207,13 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     lines, photos = load_photos(a.root, a.split, a.max_photos, a.seed)
     baseline = None if a.method == "oracle" else make_baseline(a.method, a.engine)
-    metrics = run_method(a.method, baseline, make_engine(a.engine), a.engine, lines, photos, Path(a.out))
+    metrics = run_method(a.method, baseline, make_engine(a.engine), a.engine, lines, photos, Path(a.out),
+                         resume=a.method in RESUMABLE)
     print_report(metrics)
     m = metrics["meta"]
     print(f"{a.method}: photos {m['n_photos']}  OCR calls {m['ocr_calls']}  {m['seconds']:.0f}s  choices {m['choices']}")
+    if m.get("failed_photos"):
+        print(f"{a.method}: {len(m['failed_photos'])} photos failed (scored as missing; rerun to retry)")
 
 
 # --- fit -----------------------------------------------------------------

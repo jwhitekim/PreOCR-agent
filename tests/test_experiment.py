@@ -790,3 +790,37 @@ def test_report_scores_and_pairs_subset_rows_on_their_photos(filled, tmp_path):
     text = ex.render_report(rep)
     assert "(small: 2 of 4 listed photos)" in text and "## Rows on the small photos" in text
     assert "(subset)" not in text and "preliminary" not in text
+
+
+# --- AgenticIR model column (W4 stand-in marking) ---------------------------
+
+def write_agenticir(m, describe):
+    write_baseline(m, "agenticir", {p: {} for p in PHOTOS})
+    out = ex.baseline_dir(m, "agenticir") / "metrics.json"
+    doc = json.loads(out.read_text())
+    doc["meta"].update(method="agenticir", describe=describe)
+    out.write_text(json.dumps(doc))
+
+
+def test_agenticir_model_column_reads_run_baseline_meta(setup):
+    path, m = setup
+    m["baselines"]["methods"] = ["none", "agenticir"]
+    refs = refs_of(m)
+    role = lambda model, stand_in: {"backend": "ollama", "model": model, "stand_in": stand_in}
+    cases = [
+        ({"vlm": role("qwen3.8:27b", True), "llm": role("qwen3.8:27b", True)}, "stand-in: qwen3.8:27b (VLM, LLM)"),
+        ({"vlm": role("qwen3.8:27b", True), "llm": role("qwen3.6:35b-a3b", True)},
+         "stand-in: VLM qwen3.8:27b, LLM qwen3.6:35b-a3b"),
+        ({"vlm": role("depictqa", False), "llm": role("gpt-4", False)}, "original paper setting"),
+        ({"vlm": role("depictqa", False), "llm": role("qwen3.8:27b", True)}, "stand-in flags"),
+        ({"method": "agenticir"}, "unknown (models not recorded in metrics.json)"),
+    ]
+    for describe, expect in cases:
+        write_agenticir(m, describe)
+        row = ex.collect_baseline_row(m, "agenticir", refs, "baseline")
+        assert row.model.startswith(expect), (describe, row.model)
+        text = ex.render_report(ex.build_report(m, refs, ex.collect_rows(m, refs), n_boot=50))
+        if expect == "original paper setting":
+            assert "did not run with the original paper models" not in text
+        else:
+            assert "did not run with the original paper models" in text and row.model in text

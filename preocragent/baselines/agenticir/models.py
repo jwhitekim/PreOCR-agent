@@ -76,11 +76,25 @@ def _png_b64(img: np.ndarray) -> str:
 class OllamaClient:
     """Ollama native /api/chat, thinking off, temperature 0 (not in paper, implementation choice)."""
 
-    def __init__(self, model: str, url: str = "http://127.0.0.1:11434", timeout: float = 300.0):
+    def __init__(self, model: str, url: str = "http://127.0.0.1:11434", timeout: float = 300.0,
+                 retries: int = 2, retry_wait: float = 10.0):
         self.model, self.url, self.timeout = model, url.rstrip("/"), timeout
+        self.retries, self.retry_wait = retries, retry_wait  # transient server errors (implementation choice)
         self.log: list[dict[str, Any]] = []
 
-    def chat(self, role: str, prompt: str, images: list[np.ndarray] | None = None, fmt: str | None = None) -> str:
+    def _post(self, body: dict) -> str:
+        for attempt in range(self.retries + 1):
+            try:
+                r = requests.post(f"{self.url}/api/chat", json=body, timeout=self.timeout)
+                r.raise_for_status()
+                return r.json()["message"]["content"]
+            except (requests.RequestException, KeyError, ValueError):
+                if attempt == self.retries:
+                    raise
+                time.sleep(self.retry_wait)
+        raise AssertionError("unreachable")
+
+    def chat(self, role: str, prompt: str, images: list[np.ndarray] | None = None, fmt: str | dict | None = None) -> str:
         msg: dict[str, Any] = {"role": "user", "content": prompt}
         if images:
             msg["images"] = [_png_b64(im) for im in images]
@@ -90,9 +104,7 @@ class OllamaClient:
             body["format"] = fmt
         t0 = time.time()
         try:
-            r = requests.post(f"{self.url}/api/chat", json=body, timeout=self.timeout)
-            r.raise_for_status()
-            text = r.json()["message"]["content"]
+            text = self._post(body)
         except (requests.RequestException, KeyError, ValueError) as e:
             self.log.append({"role": role, "model": self.model, "stand_in": True, "prompt": prompt,
                              "n_images": len(images or []), "error": f"{type(e).__name__}: {e}",
@@ -103,9 +115,19 @@ class OllamaClient:
                          "response": text, "seconds": round(time.time() - t0, 2)})
         return text
 
+    def digest(self) -> str | None:
+        """Model digest from the local server's /api/tags (no generation call)."""
+        if not hasattr(self, "_digest"):
+            try:
+                tags = requests.get(f"{self.url}/api/tags", timeout=10).json().get("models", [])
+                self._digest = next((m.get("digest") for m in tags if m.get("name") == self.model), None)
+            except (requests.RequestException, ValueError):
+                self._digest = None
+        return self._digest
+
     def describe(self) -> dict:
-        return {"backend": "ollama", "model": self.model, "url": self.url, "think": False, "temperature": 0,
-                "stand_in": True}
+        return {"backend": "ollama", "model": self.model, "digest": self.digest(), "url": self.url, "think": False, "temperature": 0,
+                "seed": 0, "retries": self.retries, "stand_in": True}
 
 
 class OllamaVlm(OllamaClient):
@@ -118,8 +140,28 @@ class OllamaVlm(OllamaClient):
         return parse_choice(self.chat("vlm_compare", COMPARE_PROMPT, [a, b]))
 
 
+def schedule_schema(agenda: list[str]) -> dict:
+    """JSON schema for the Tab. 7 answer: both fields required, `order` items restricted to the
+    agenda's task names and of the agenda's length. Decoding constraint only, the prompt is
+    unchanged (not in paper, implementation choice; 2026-11-26 leader decision)."""
+    return {"type": "object",
+            "properties": {"thought": {"type": "string"},
+                           "order": {"type": "array", "items": {"type": "string", "enum": list(agenda)},
+                                     "minItems": len(agenda), "maxItems": len(agenda)}},
+            "required": ["thought", "order"]}
+
+
 class OllamaLlm(OllamaClient):
     """GPT-4 role: (re)scheduling the agenda."""
+
+    def __init__(self, *args, response_format: str = "json_schema", **kw):
+        super().__init__(*args, **kw)
+        if response_format not in ("json", "json_schema"):
+            raise ValueError(response_format)
+        self.response_format = response_format
+
+    def describe(self) -> dict:
+        return {**super().describe(), "response_format": self.response_format}
 
     def schedule(self, degradations: list[str], agenda: list[str], experience: str,
                  failed: list[str] | None = None) -> tuple[list[str] | None, str]:
@@ -127,7 +169,8 @@ class OllamaLlm(OllamaClient):
         if failed:
             prompt += RESCHEDULE_SUFFIX.format(failed=failed)
         try:  # server error = invalid response -> caller retries once, then agenda order (implementation choice)
-            text = self.chat("llm_schedule", prompt, fmt="json")
+            fmt = schedule_schema(agenda) if self.response_format == "json_schema" else "json"
+            text = self.chat("llm_schedule", prompt, fmt=fmt)
         except (requests.RequestException, KeyError, ValueError) as e:
             return None, f"{type(e).__name__}: {e}"
         try:
