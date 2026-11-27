@@ -137,8 +137,8 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] 엔진별 모든 비교군의 OCR 설정과 평가 대상이 같은지 확인한다. (근거: BaselineOcrParity)
 
 - [ ] ~~W4: Tesseract 평가 포함 결정 시 train 검증 데이터로 Bui를 학습하고 bui_tesseract.yaml·.pt와 학습 기록을 저장·로딩 확인한다. 제외 결정이면 미실행 사유를 기록한다.~~ (제외: 2026-11-21 사용자 결정) (근거: BaselineBuiSelection)
-- [ ] W4: 비교군 단위 테스트를 실제 실행하고 엔진별 설정·호출 수·정답 격리 경로를 확인한다. (근거: BaselineOcrParity)
-- [ ] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분하며, DocRes 코드 커밋(`.tools/DocRes`의 HEAD)과 가중치 경로를 `metrics.json`의 `meta`에 기록한다. (근거: BaselineDocResRestoration)
+- [x] W4: 비교군 단위 테스트를 실제 실행하고 엔진별 설정·호출 수·정답 격리 경로를 확인한다. (근거: BaselineOcrParity)
+- [x] W4: 선택 엔진별 train 입력에서 DocRes의 실제 복원→공통 OCR 추론과 예측·지표 저장을 점검하고 소스 검사와 구분하며, DocRes 코드 커밋(`.tools/DocRes`의 HEAD)과 가중치 경로를 `metrics.json`의 `meta`에 기록한다. (근거: BaselineDocResRestoration) — 3621b53(QA 통과, 2026-11-27)
 
 - [x] W4: AgenticIR 원 논문·부록(`references/agenticir_*.pdf`, 커밋 제외)에서 사용 LLM·VLM, 도구 목록과 가중치, 탐색·반성·rollback 알고리즘, 하이퍼파라미터를 쪽·절과 함께 설정 대응표로 정리하고 논문에 없는 세부는 "논문 미기재, 구현 선택"으로 표시한다. (근거: BaselineAgenticIr)
 - [x] W4: 설정 대응표를 바탕으로 최소 재구현을 만들어 train 사진 몇 장에서 도구 실행·DepictQA 평가의 줄 이미지 적용 가능성을 점검하고, 실패 지점·필요한 입력 변환과 함께 리더에게 보고해 확인받는다. (근거: BaselineAgenticIr)
