@@ -96,7 +96,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] 검증셋에서 실제 CER과의 일치도 기준·결합 방식·개선 판정 기준을 확정하고 테스트 전에 고정한다. (근거: JudgmentCalibration)
 - [x] 추론 점수 계산에 정답·실제 오류율·Oracle 결과가 유입되지 않는지 확인한다. (근거: JudgmentGroundTruthIsolation)
 
-- [ ] W1: 선택 엔진의 판단 신호·필터 설정을 train 검증 파일럿에서 확인·필요 시 재보정하고 테스트 전에 고정 기록한다. (근거: JudgmentCalibration)
+- [x] W1: 선택 엔진의 판단 신호·필터 설정을 train 검증 파일럿에서 확인·필요 시 재보정하고 테스트 전에 고정 기록한다. (근거: JudgmentCalibration)
 
 ## 4. ocr-aci
 
@@ -121,7 +121,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 - [x] W1: 기본 구성 구현 때 피드백·가드레일·파라미터 단계·이력 요약을 설정으로 켜고 끌 수 있게 만들어 둔다. 기본 구성의 완료 조건에 포함한다. (근거: AciComponentToggles)
 - [ ] W1(ablation 단계, 방식 토론 뒤): agent-base 에이전트 + OCR-ACI 대상 네 ACI ablation을 구현·검증하고 자유 파라미터·검사 완화 세부를 train 검증에서 고정한 뒤 제거 요소 외 동작이 동일한지 확인·인계한다. 기본 구성의 완료 조건이 아니다. (근거: ExperimentAblations)
-- [ ] W1: 상태·rollback 이관을 검증한 뒤 agent.py·기존 agent YAML·자체 루프 테스트를 삭제하고 참조를 정리한다. (근거: AciLegacyMigration)
+- [x] W1: 상태·rollback 이관을 검증한 뒤 agent.py·기존 agent YAML·자체 루프 테스트를 삭제하고 참조를 정리한다. (근거: AciLegacyMigration)
 - [ ] W2: run_agent.py를 삭제하고 모델 백엔드를 이행하며 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration)
 
 - [ ] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 + OCR-ACI 조건에서 도구를 import할 수 있으며 ACI 없는 조건에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
