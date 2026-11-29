@@ -102,29 +102,29 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 
 기존 자체 루프로 구현했던 상태 전이·복구·종료·사진별 계획은 새 OCR-ACI의 완료로 치지 않는다. 아래는 모두 구현 전이다.
 
-- [ ] W2: W0에서 검증한 openhands-sdk 1.63.1을 그대로 쓰고(바꾸면 W0 재검증) 최대 턴·시간 제한을 검증으로 확정하며, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
-- [ ] W1: OCR-ACI 도구 패키지·지침을 agent-base·OpenHands·smolagents에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
-- [ ] W2: ACI 없는 행이 쓰는 OpenCV·EasyOCR을 세 프레임워크 환경(`.venv`, `.tools/venvs/oh`, `.tools/venvs/smol`)에 설치하고, design 9절 「격리 실행」의 연결 목록대로 샌드박스 안에서 OCR(GPU)과 프레임워크가 실행되며 저장소·`data/`가 보이지 않는지 시험한다. (근거: AciGroundTruthIsolation)
-- [ ] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 코드 실행기 종류·최대 스텝을 검증으로 고정하고 9절 「격리 실행」을 적용하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
-- [ ] W2: W0에서 확인한 smolagents `run(..., images=[PIL])` 시작 이미지 전달을 실행기에 적용하고 지침 전달 방식을 확정해 OpenHands와의 차이를 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
-- [ ] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
+- [x] W2: W0에서 검증한 openhands-sdk 1.63.1을 그대로 쓰고(바꾸면 W0 재검증) 최대 턴·시간 제한을 검증으로 확정하며, OpenHands 짝 행의 같은 LLM·CodeActAgent·temperature 0·웹 및 MCP 끔·같은 과제문과 + OCR-ACI 전용 패키지·지침·이미지 구분을 구현·검증한다. (근거: AciOpenHandsSpecialization)
+- [x] W1: OCR-ACI 도구 패키지·지침을 agent-base·OpenHands·smolagents에서 공용화하고 같은 입력에 도구 동작·판단 규칙이 같은지 확인한다. (근거: AciFrameworkPortability)
+- [x] W2: ACI 없는 행이 쓰는 OpenCV·EasyOCR을 세 프레임워크 환경(`.venv`, `.tools/venvs/oh`, `.tools/venvs/smol`)에 설치하고, design 9절 「격리 실행」의 연결 목록대로 샌드박스 안에서 OCR(GPU)과 프레임워크가 실행되며 저장소·`data/`가 보이지 않는지 시험한다. (근거: AciGroundTruthIsolation)
+- [x] W2: W0에서 검증한 smolagents 1.26.0을 그대로 쓰고(바꾸면 W0 재검증) 코드 실행기 종류·최대 스텝을 검증으로 고정하고 9절 「격리 실행」을 적용하며 ± OCR-ACI 실행기를 같은 LLM·temperature 0·최대 턴·웹 및 MCP 끔·과제문으로 구성하며 ACI 없는 환경의 코드·지침 격리를 확인한다. (근거: AciFrameworkPortability)
+- [x] W2: W0에서 확인한 smolagents `run(..., images=[PIL])` 시작 이미지 전달을 실행기에 적용하고 지침 전달 방식을 확정해 OpenHands와의 차이를 기록하며 공용 도구 패키지 연결을 검증한다. (근거: AciFrameworkPortability)
+- [x] W2: 공통 과제문과 OCR-ACI 지침 초안을 쓰고 train 파일럿으로 고친 뒤 짝 조건의 과제문 동일·지침 분리와 문안 버전을 기록해 고정한다. (근거: AciTaskPromptAuthoring)
 - [x] W1: 현재 OCR 텍스트·신뢰도·허용 도구 목록을 JSON 텍스트로 반환하는 사진 보기 도구를 구현·검증한다(이미지 없음). (근거: AciPhotoObservation)
-- [ ] W2: 세 실행기가 과제 시작 메시지에 원본 줄 몽타주를 한 번 첨부하도록 구현·검증한다. (근거: AciPhotoObservation)
+- [x] W2: 세 실행기가 과제 시작 메시지에 원본 줄 몽타주를 한 번 첨부하도록 구현·검증한다. (근거: AciPhotoObservation)
 - [x] W1: 계획 전체 검증과 전처리·공통 OCR·판단 점수·유지/복구 피드백을 구현하고 잘못된 도구·수준·길이·형식은 OCR 없이 거부하는지 확인한다. (근거: AciPlanAction)
 - [x] W1: 계획 시도 안의 유지·복구 가드레일로 판단 신호 개선 시만 상태를 유지하고 계획·이미지·OCR·점수의 대응을 복구하며 VLM 설명으로 판정을 바꾸지 않는지 확인한다. (근거: AciSignalRollback)
 - [x] W1: 최고 상태·시도 요약 조회와 이미 시도한 계획의 OCR 없는 무개선 처리를 구현·검증한다. (근거: AciHistorySummary)
 - [x] W1: 검증에서 고정한 평가 예산·정체·오류 한도 및 제출에 따른 최고 상태 확정과 동점 규칙을 계획 시도 안의 탐색 종료 가드레일로 구현하고, 종료 후 계획 시도가 OCR 없이 거부되는지 검증한다. 턴·시간 한도는 W2 실행기가 맡는다. (근거: AciTermination)
 - [x] W1: 사진 1장당 에이전트 과제 1개로 실행하고 같은 사진의 모든 대상 줄에 같은 전처리 계획을 적용하는지 확인한다. (근거: AciPhotoPolicy)
-- [ ] W2: agent-base·OpenHands·smolagents의 ACI 없는 조건과 + OCR-ACI 실행 환경에 해당 사진의 줄 이미지만 제공하고 정답·전사 목록·다른 사진·보정 결과·trajectories 접근을 격리·확인한다. (근거: AciGroundTruthIsolation)
-- [ ] W2: 전처리 결과 제출 형식을 확정하고 텍스트 직접 제출 차단·공통 OCR 채점·미제출 및 시간/턴 초과의 누락 채점·제출 완료율 보고를 구현·검증한다. (근거: AciSubmissionScoring)
-- [ ] W2: 사진별 모델 ID·실험 날짜·에이전트 프레임워크와 버전·조건·설정·종료 상태·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 실패 과제까지 기록한다. (근거: AciRunRecord)
+- [x] W2: agent-base·OpenHands·smolagents의 ACI 없는 조건과 + OCR-ACI 실행 환경에 해당 사진의 줄 이미지만 제공하고 정답·전사 목록·다른 사진·보정 결과·trajectories 접근을 격리·확인한다. (근거: AciGroundTruthIsolation)
+- [x] W2: 전처리 결과 제출 형식을 확정하고 텍스트 직접 제출 차단·공통 OCR 채점·미제출 및 시간/턴 초과의 누락 채점·제출 완료율 보고를 구현·검증한다. (근거: AciSubmissionScoring)
+- [x] W2: 사진별 모델 ID·실험 날짜·에이전트 프레임워크와 버전·조건·설정·종료 상태·턴·캐시 포함 프롬프트 토큰·시간·OCR 및 VLM 호출 수를 실패 과제까지 기록한다. (근거: AciRunRecord)
 
 - [x] W1: 기본 구성 구현 때 피드백·가드레일·파라미터 단계·이력 요약을 설정으로 켜고 끌 수 있게 만들어 둔다. 기본 구성의 완료 조건에 포함한다. (근거: AciComponentToggles)
 - [ ] W1(ablation 단계, 방식 토론 뒤): agent-base 에이전트 + OCR-ACI 대상 네 ACI ablation을 구현·검증하고 자유 파라미터·검사 완화 세부를 train 검증에서 고정한 뒤 제거 요소 외 동작이 동일한지 확인·인계한다. 기본 구성의 완료 조건이 아니다. (근거: ExperimentAblations)
 - [x] W1: 상태·rollback 이관을 검증한 뒤 agent.py·기존 agent YAML·자체 루프 테스트를 삭제하고 참조를 정리한다. (근거: AciLegacyMigration)
 - [ ] W2: run_agent.py를 삭제하고 모델 백엔드를 이행하며 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration)
 
-- [ ] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 + OCR-ACI 조건에서 도구를 import할 수 있으며 ACI 없는 조건에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
+- [x] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 + OCR-ACI 조건에서 도구를 import할 수 있으며 ACI 없는 조건에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
 - [x] W2: agent-base를 패키지 의존성으로 설치해 제안 에이전트와 agent-base 에이전트의 ACI 없는 조건·+ OCR-ACI 조건을 구성하고, 같은 LLM·최대 턴·과제문에서 OCR-ACI 패키지만 다르며 agent-base 코드를 복사하지 않았는지 확인한다. (근거: AgentBasePackageDependency)
 
 ## 5. baselines

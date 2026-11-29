@@ -1,14 +1,16 @@
 # smolagents runner settings (design 9 프레임워크별 연결). Owner: W2.
 # Pair rows (smolagents / smolagents_aci) use this same file; only the OCR-ACI
 # tools and instructions are added for smolagents_aci.
-# max_steps / time_limit_s: same provisional values as agent_base.yaml and
-# openhands.yaml (design 4: 미정, train 검증으로 확정).
+# max_steps / time_limit_s confirmed 2026-11-29 on train (trajectories/W2/phase3, qwen3.8:27b, 32k ollama
+# context): rows without OCR-ACI reach 25k-32.6k prompt tokens by step 16-20, so more steps do not fit
+# the context (40-step probes failed at step 18-25); the slowest 20-step run took 725 s (< 1200 s).
+# The three frameworks keep the same values.
 framework: smolagents
 install: ".tools/venvs/smol: smolagents 1.26.0 (W0 verified; changing it needs W0 re-check)"
 task_version: 2
 instructions_version: 1          # + OCR-ACI rows only
-max_steps: 20                    # CodeAgent(max_steps): one code action (LLM call) per step, provisional
-time_limit_s: 1200               # wall-clock limit for the sandboxed process, provisional
+max_steps: 20                    # CodeAgent(max_steps): one code action (LLM call) per step
+time_limit_s: 1200               # wall-clock limit for the sandboxed process
 temperature: 0.0
 reasoning_effort:
   local: none                    # ollama thinking off (OpenAIServerModel kwargs -> chat.completions.create)

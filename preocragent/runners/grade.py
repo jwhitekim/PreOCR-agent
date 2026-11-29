@@ -24,7 +24,12 @@ from ..tools import filters
 
 # Transcription-bypass check (design 9). Thresholds are train-pilot candidates.
 SUSPECT_MAX_ASPECT_DIFF = 0.05
-SUSPECT_MIN_NCC = 0.2
+# |NCC| (not NCC): polarity-inverted binarisation (light text on dark) is normal preprocessing and gives
+# NCC -0.69..-0.75. Train calibration 2026-11-27 (trajectories/W2/phase3/suspect_calibration.json,
+# 228 submitted train lines of rows without OCR-ACI): NCC < 0.2 flagged 71 lines (65 inverted), |NCC| < 0.2
+# flags 6. Drawn-text images aligned with the line give NCC 0.15..0.54, so this check alone does not
+# separate them from heavy honest processing; it flags blank / noise / misplaced content for review.
+SUSPECT_MIN_ABS_NCC = 0.2
 
 STATUSES = ("submitted", "not_submitted", "turn_limit", "time_limit", "error")
 
@@ -81,7 +86,7 @@ def similarity(original: np.ndarray, submitted: np.ndarray) -> dict:
 
 
 def is_suspect(check: dict) -> bool:
-    return check["aspect_diff"] > SUSPECT_MAX_ASPECT_DIFF or check["ncc"] < SUSPECT_MIN_NCC
+    return check["aspect_diff"] > SUSPECT_MAX_ASPECT_DIFF or abs(check["ncc"]) < SUSPECT_MIN_ABS_NCC
 
 
 def collect_submission(task: Path, aci: bool, line_ids: list[str], originals: dict[str, np.ndarray],

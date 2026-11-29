@@ -68,4 +68,5 @@ def run_child_episode(framework: str, child_file: str, td: T.TaskDir, *, aci: bo
     return Episode(end=res.get("end"), timed_out=proc.timed_out, turns=turns, tokens=tokens, llm_calls=llm_calls,
                    wall_time_s=round(proc.seconds, 3), error=error,
                    extra={"returncode": proc.returncode, "images_per_request": [r.get("n_images") for r in reqs],
-                          **{k: res[k] for k in ("execution_status", "tools", "final_answer") if k in res}})
+                          **{k: res[k] for k in ("execution_status", "tools", "final_answer", "tool_images_dropped")
+                             if k in res}})

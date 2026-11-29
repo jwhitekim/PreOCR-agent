@@ -16,6 +16,9 @@ Wiring (design 9 「프레임워크별 연결」, config/runners/openhands.yaml)
   (design 9 W0 결과).
 - The OCR-ACI instructions are appended to the task text by the runner;
   `AgentContext.system_message_suffix` is not used.
+- Images returned by tools (`file_editor view` on an image file) are replaced by a
+  text placeholder before each request, so only the task message carries an
+  image (design 9 「이미지·피드백 전달」; `tool_result_images: drop`).
 - Every request is logged at the `litellm.completion` boundary; a conversation
   callback pauses the run once a submission exists (stop_on_submit).
 """
@@ -60,7 +63,10 @@ def aci_tool_specs():
         pass
 
     class PlanArgs(Action):
-        plan: str | list[dict[str, Any]] = Field(
+        # Any, not str | list[dict]: the ACI server validates the plan (rejected / invalid_plan ->
+        # format_errors guardrail), as on agent-base and smolagents. A narrower type made pydantic
+        # reject single dicts, lists of strings and numbers before the server saw them (W1 106 probe).
+        plan: Any = Field(
             description='Whole plan: list like [{"tool": "resize", "level": 2}] or string like "resize:2,otsu:2"')
 
     def executor(fn):
@@ -131,7 +137,12 @@ def make_llm(spec: dict, log: RequestLog):
     llm = spec["llm"]
     scripted = llm["kind"] == "scripted"
     inner = _scripted_completion(llm["responses"]) if scripted else llm_mod.litellm_completion
-    llm_mod.litellm_completion = log.wrap(inner)
+    logged = log.wrap(inner)
+    if llm.get("tool_result_images", "drop") == "drop":
+        # file_editor `view` returns ImageContent for image files once vision is on; only the
+        # task message keeps its image (design 9 이미지·피드백 전달). Filter outside the log.
+        logged = log.drop_later_images(logged)
+    llm_mod.litellm_completion = logged
     kwargs = dict(model=f"openai/{llm['model']}",
                   base_url="http://127.0.0.1:9/v1" if scripted else os.environ["OPENAI_BASE_URL"],
                   api_key=SecretStr("scripted" if scripted else os.environ.get("OPENAI_API_KEY", "local")),
@@ -237,6 +248,7 @@ def run(spec: dict) -> dict:
             pass
     out["usage"] = dict(log.totals)
     out["llm_requests"] = log.n
+    out["tool_images_dropped"] = log.images_dropped
     return out
 
 

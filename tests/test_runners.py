@@ -422,6 +422,27 @@ def test_suspect_flags_rendered_text(data_root, tmp_path):
     assert len(rows) == 3 and [r["suspect"] for r in rows] == [False, True, True]   # graded, but marked
 
 
+def test_suspect_uses_absolute_ncc_so_inverted_binarisation_is_normal(data_root, tmp_path):
+    """Train calibration 2026-11-27: light-on-dark binarisation (NCC about -0.7) is honest preprocessing."""
+    lines, orig = _originals(data_root)
+    ids = [l.line_id for l in lines]
+    task = tmp_path / "task"
+    (task / "out").mkdir(parents=True)
+    gray = cv2.cvtColor(orig[ids[0]], cv2.COLOR_BGR2GRAY)
+    inverted = cv2.threshold(gray, 128, 255, cv2.THRESH_BINARY_INV)[1]          # white text on black
+    cv2.imwrite(str(task / "out" / f"{ids[0]}.png"), cv2.resize(inverted, None, fx=2, fy=2))
+    cv2.imwrite(str(task / "out" / f"{ids[1]}.png"), np.full(orig[ids[1]].shape[:2], 255, np.uint8))   # blank
+    noise = np.random.default_rng(0).integers(0, 255, orig[ids[2]].shape[:2], np.uint8)
+    cv2.imwrite(str(task / "out" / f"{ids[2]}.png"), noise)
+    (task / "out" / "SUBMIT").touch()
+    sub = G.collect_submission(task, False, ids, orig)
+    assert sub.checks[ids[0]]["ncc"] < -0.5 and ids[0] not in sub.suspect      # flagged by the old ncc < 0.2 rule
+    assert ids[1] in sub.suspect and ids[2] in sub.suspect
+    assert G.is_suspect({"aspect_diff": 0.0, "ncc": -0.19}) and G.is_suspect({"aspect_diff": 0.0, "ncc": 0.19})
+    assert not G.is_suspect({"aspect_diff": 0.05, "ncc": -0.2})
+    assert G.is_suspect({"aspect_diff": 0.06, "ncc": 0.9})
+
+
 def test_aci_submission_plan_applied_to_dataset_originals(data_root, tmp_path):
     lines, orig = _originals(data_root)
     ids = [l.line_id for l in lines]
@@ -780,6 +801,45 @@ def test_e2e_openhands_no_aci_submitted_and_montage_once(data_root, tmp_path):
     assert not any("browser" in t for t in tools)
 
 
+def test_keep_first_user_images_drops_tool_images():
+    from preocragent.runners.child_common import TOOL_IMAGE_PLACEHOLDER, keep_first_user_images
+
+    img = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+    msgs = [{"role": "system", "content": "s"},
+            {"role": "user", "content": [{"type": "text", "text": "task"}, img]},
+            {"role": "assistant", "content": "x"},
+            {"role": "tool", "content": [{"type": "text", "text": "Displaying image"}, img, img]},
+            {"role": "user", "content": [img]}]
+    out, n = keep_first_user_images(msgs)
+    assert n == 3 and out[1] is msgs[1] and msgs[3]["content"][1] is img      # input untouched
+    assert out[3]["content"] == [{"type": "text", "text": "Displaying image"},
+                                 {"type": "text", "text": TOOL_IMAGE_PLACEHOLDER},
+                                 {"type": "text", "text": TOOL_IMAGE_PLACEHOLDER}]
+    assert out[4]["content"] == [{"type": "text", "text": TOOL_IMAGE_PLACEHOLDER}]
+    assert keep_first_user_images(msgs[:3]) == (msgs[:3], 0)
+
+
+@needs_bwrap
+def test_e2e_openhands_file_editor_image_view_does_not_reach_the_model(data_root, tmp_path):
+    """file_editor `view` on a PNG returns ImageContent (vision on for the montage); only the montage is sent."""
+    lid = f"{PID_A}.jpg_rec_l0000.jpg"
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "openhands", [
+        _oh("terminal", command=f"python3 -c \"import cv2; cv2.imwrite('/tmp/v.png', cv2.imread('lines/{lid}'))\""),
+        _oh("file_editor", command="view", path="/tmp/v.png"), _oh("terminal", command="ls"), OH_FINISH])
+    _check_fw_record(rec, "not_submitted", "openhands")
+    _assert_montage_once(calls)
+    assert rec["agent"]["tool_images_dropped"] >= 1
+    assert sum(c["images_dropped"] for c in calls) == rec["agent"]["tool_images_dropped"]
+    later = json.dumps(calls[-1]["request"]["messages"])
+    assert "Displaying image content" in later and "image omitted" in later
+    # control: without the filter the viewed image reaches the model as a second image
+    _, _, raw = _run_fw(data_root, tmp_path / "keep", "openhands", [
+        _oh("terminal", command=f"python3 -c \"import cv2; cv2.imwrite('/tmp/v.png', cv2.imread('lines/{lid}'))\""),
+        _oh("file_editor", command="view", path="/tmp/v.png"), _oh("terminal", command="ls"), OH_FINISH],
+        override={"tool_result_images": "keep"})
+    assert max(c["n_images"] for c in raw) == 2
+
+
 @needs_bwrap
 def test_e2e_openhands_not_submitted_and_turn_limit(data_root, tmp_path):
     r1, _, _ = _run_fw(data_root, tmp_path / "a", "openhands", [_oh("terminal", command="ls lines"), OH_FINISH])
@@ -802,6 +862,19 @@ def test_e2e_openhands_aci_submitted_with_real_server(data_root, tmp_path):
     assert {"view_photo", "try_plan", "get_history", "submit"} <= set(calls[0]["tool_names"])
     assert "OCR-ACI instructions" in _first_user_text(calls[0])
     assert 'montage_line_ids' in json.dumps(calls[1]["request"]["messages"])
+
+
+@needs_bwrap
+def test_e2e_openhands_malformed_plans_reach_the_server_and_end_by_format_errors(data_root, tmp_path):
+    """W1 106 probe: plan types the server rejects must not be stopped by the tool's pydantic type."""
+    bad = [{"tool": "resize", "level": 2}, ["resize:2"], 5]
+    rec, pdir, calls = _run_fw(data_root, tmp_path, "openhands_aci",
+                               [_oh("try_plan", plan=b) for b in bad] + [_oh("submit"), OH_FINISH])
+    att = [json.loads(l) for l in (pdir / "attempts.jsonl").read_text().splitlines()]
+    assert [(a["status"], a["error"]) for a in att[1:]] == [("rejected", "invalid_plan")] * 3
+    assert rec["aci"]["finished_reason"] == "format_errors"
+    seen = json.dumps([c["request"]["messages"] for c in calls])
+    assert "validation error" not in seen and "Input should be" not in seen
 
 
 def test_framework_configs_share_limits_and_pins():

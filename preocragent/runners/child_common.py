@@ -85,6 +85,44 @@ def scrub_images(messages) -> tuple[list, list[dict]]:
     return out, images
 
 
+TOOL_IMAGE_PLACEHOLDER = ("[image omitted: in this task only the first message carries an image; "
+                          "tool results are text only]")
+
+
+def keep_first_user_images(messages) -> tuple[list, int]:
+    """Keep inline images only in the first user message; replace the others by a text part.
+
+    design 9 「이미지·피드백 전달」: the montage is attached once to the task
+    message and tool feedback is text only. OpenHands' `file_editor view` returns
+    an `ImageContent` for image files whenever vision is on (needed for the
+    montage), so processed images would otherwise reach the model. Returns the
+    filtered messages (input left untouched) and the number of images dropped.
+    """
+    if not isinstance(messages, list):
+        return messages, 0
+    first_user = next((i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"), None)
+    dropped = 0
+
+    def is_image_part(p) -> bool:
+        return isinstance(p, dict) and (p.get("type") in ("image_url", "image") or "image_url" in p)
+
+    out = []
+    for i, m in enumerate(messages):
+        content = m.get("content") if isinstance(m, dict) else None
+        if i == first_user or not isinstance(content, list) or not any(is_image_part(p) for p in content):
+            out.append(m)
+            continue
+        parts = []
+        for p in content:
+            if is_image_part(p):
+                dropped += 1
+                parts.append({"type": "text", "text": TOOL_IMAGE_PLACEHOLDER})
+            else:
+                parts.append(p)
+        out.append({**m, "content": parts})
+    return out, dropped
+
+
 def usage_of(response) -> dict:
     """prompt / completion / cached tokens of one OpenAI-style response (None when absent)."""
     u = getattr(response, "usage", None)
@@ -108,6 +146,8 @@ class RequestLog:
         self.n = 0
         self.totals = {"prompt": 0, "completion": 0, "cached_prompt": None}
         self.last_error: str | None = None
+        self.images_dropped = 0          # images removed by drop_later_images (all requests)
+        self._pending_dropped = 0
 
     def wrap(self, fn, role: str = "agent"):
         """Wrap the framework's request function; log, then delegate."""
@@ -117,11 +157,27 @@ class RequestLog:
 
         return logged
 
+    def drop_later_images(self, fn):
+        """Wrap a request function so that only the first user message keeps its images.
+
+        Put it outside `wrap` so the log shows what the model actually received.
+        """
+
+        def filtered(*args, **kwargs):
+            if "messages" in kwargs:
+                kwargs["messages"], n = keep_first_user_images(kwargs["messages"])
+                self.images_dropped += n
+                self._pending_dropped = n
+            return fn(*args, **kwargs)
+
+        return filtered
+
     def call(self, fn, role, *args, **kwargs):
         self.n += 1
         t0 = time.time()
         msgs, images = scrub_images(kwargs.get("messages") or [])
         rec = {"n": self.n, "role": role, "n_images": len(images), "images": images,
+               "images_dropped": self._pending_dropped,
                "request": {k: (_plain(v) if k != "messages" else msgs) for k, v in kwargs.items()
                            if k not in ("api_key", "extra_headers", "headers", "tools")},
                "tool_names": [((t.get("function") or {}).get("name") if isinstance(t, dict) else None)

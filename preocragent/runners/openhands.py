@@ -22,7 +22,8 @@ def llm_spec(model: str, cfg: dict) -> dict:
     return {"kind": "litellm", "model": model, "temperature": float(cfg["temperature"]),
             "reasoning_effort": cfg["reasoning_effort"][endpoint],
             "capability_overrides": dict((cfg.get("capability_overrides") or {}).get(endpoint) or {}),
-            "timeout": cfg["llm_timeout_s"], "retries": cfg["llm_retries"]}
+            "timeout": cfg["llm_timeout_s"], "retries": cfg["llm_retries"],
+            "tool_result_images": cfg.get("tool_result_images", "drop")}
 
 
 def run_episode(td: T.TaskDir, *, aci: bool, model: str, cfg: dict, photo_dir: Path, instruction: str,

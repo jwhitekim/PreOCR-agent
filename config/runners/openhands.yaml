@@ -1,14 +1,16 @@
 # OpenHands runner settings (design 9 프레임워크별 연결). Owner: W2.
 # Pair rows (openhands / openhands_aci) use this same file; only the OCR-ACI
 # tools and instructions are added for openhands_aci.
-# max_steps / time_limit_s: same provisional values as agent_base.yaml and
-# smolagents.yaml (design 4: 미정, train 검증으로 확정).
+# max_steps / time_limit_s confirmed 2026-11-29 on train (trajectories/W2/phase3, qwen3.8:27b, 32k ollama
+# context): rows without OCR-ACI reach 25k-32.6k prompt tokens by step 16-20, so more steps do not fit
+# the context (40-step probes failed at step 18-25); the slowest 20-step run took 725 s (< 1200 s).
+# The three frameworks keep the same values.
 framework: openhands
 install: ".tools/venvs/oh: openhands-sdk 1.63.1 + openhands-tools 1.63.1 (W0 verified; changing it needs W0 re-check)"
 task_version: 2
 instructions_version: 1          # + OCR-ACI rows only
-max_steps: 20                    # Conversation(max_iteration_per_run): one agent step (LLM call) per iteration, provisional
-time_limit_s: 1200               # wall-clock limit for the sandboxed process, provisional
+max_steps: 20                    # Conversation(max_iteration_per_run): one agent step (LLM call) per iteration
+time_limit_s: 1200               # wall-clock limit for the sandboxed process
 temperature: 0.0
 reasoning_effort:
   local: none                    # ollama thinking off
@@ -23,6 +25,11 @@ native_tool_calling: true
 condenser: sdk default (LLMSummarizingCondenser from get_default_agent)
 stuck_detection: true            # SDK default
 image_delivery: "first user Message: TextContent(task text) + one ImageContent(data URL PNG)"
+# file_editor `view` on an image file returns ImageContent while vision is on (needed for the
+# montage). design 9 이미지·피드백 전달: montage once, tool feedback text only. "drop" replaces
+# every image outside the first user message by a text placeholder at the request boundary
+# (found in the 2026-11-26 train run: up to 6 processed line images per request).
+tool_result_images: drop
 instructions_delivery: "appended to the first user message after the task text (+ OCR-ACI rows only); AgentContext.system_message_suffix unused"
 aci_tools: "custom ToolDefinitions view_photo/try_plan/get_history/submit calling preocragent.aci.client (JSON text observations)"
 stop_on_submit: true             # conversation paused at the event after a submission appears (both rows)
