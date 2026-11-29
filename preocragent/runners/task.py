@@ -36,7 +36,7 @@ GPU_DEVICE = "1"  # design 9 실행 환경: EasyOCR on GPU 1
 
 LOCAL_BASE_URL = "http://127.0.0.1:11434/v1"
 # Models served by the local ollama (design 7절 로컬 주 모델 후보). Everything else is a gateway model.
-LOCAL_MODELS = frozenset({"qwen3.8:27b", "qwen3.6:35b-a3b"})
+LOCAL_MODELS = frozenset({"qwen3.8:27b", "qwen3.6:35b-a3b", "qwen3.8-27b-noparse"})  # noparse: qwen3.8:27b with ollama PARSER none (2026-11-30)
 
 # condition -> (framework, with OCR-ACI)
 CONDITIONS: dict[str, tuple[str, bool]] = {

@@ -42,17 +42,17 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 아래는 `W3:`처럼 담당을 따로 적은 항목을 빼고 W0 담당이다. 미결정·미검증 항목과 연결된 작업은 보류한다. 예상과 다른 출력이나 결정 충돌은 해당 의존 작업을 멈추고 근거·영향을 보고하며, 해결 후 공통 기록을 갱신해 재개한다.
 
 - [x] 여러 LLM 목록을 사용자에게 확인하고 모델 ID와 결정 날짜를 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
-- [ ] W3: train 파일럿에서 로컬 주 모델(qwen3.8:27b·qwen3.6:35b-a3b)의 도구 호출 성공률·시간을 비교해 주 모델과 thinking 설정을 정하고 design 7절에 기록한다. (근거: ExperimentMultipleLlms)
+- [x] W3: train 파일럿에서 로컬 주 모델(qwen3.8:27b·qwen3.6:35b-a3b)의 도구 호출 성공률·시간을 비교해 주 모델과 thinking 설정을 정하고 design 7절에 기록한다. (근거: ExperimentMultipleLlms) — 파일럿 2026-11-26, qwen3.8:27b·thinking 끔 확정 2026-11-30
 - [x] OpenHands·smolagents 외 추가 범용 에이전트를 넣지 않는다는 사용자 결정(2026-11-21)을 기록하고 비교 대상을 두 개로 확정한다. (근거: ExperimentAgentComparison)
 - [x] 주 비교표의 EasyOCR 확정과 Tesseract 실험 범위 제외(2026-11-21 사용자 결정)를 기록하고 기존 Tesseract 결과는 기록으로만 남긴다. (근거: ExperimentEngineScope)
 - [x] 합성 세트를 만들지 않는다는 사용자 결정(2026-11-21, API 비용)을 기록하고 W5와 RQ1 합성 세트 보고를 제외로 정리한다. (근거: EvaluationSyntheticScope)
 - [x] ACI 없는 범용 에이전트에 기존 필터 모음 코드를 제공하지 않기로 한 사용자 결정(2026-11-21)을 기록한다. (근거: AciOpenHandsSpecialization)
-- [ ] AgenticIR 원 논문 모델을 사용할 수 없어 대체가 필요하면 사용자에게 결정받고 모델·설정 변경을 기록한다. (근거: BaselineAgenticIr)
+- [x] AgenticIR 원 논문 모델을 사용할 수 없어 대체가 필요하면 사용자에게 결정받고 모델·설정 변경을 기록한다. (근거: BaselineAgenticIr) — qwen3.8:27b 대체 실행, 2026-11-30 사용자 결정
 - [x] 라이선스 표기가 없는 AgenticIR 공개 코드를 쓰지 않고 논문 설명에 따라 직접 재구현하기로 한 사용자 결정(2026-11-22)을 기록한다. (근거: BaselineAgenticIr)
 - [x] 최종 보고를 2026-12-03 23:59까지 제출하는 CVPR 논문 형식 보고서로 확정하고 산출물 범위를 기록한다(2026-11-21 사용자 결정). (근거: DeliverablePaperStructure)
 - [x] 발표·최종 보고 일정 기준의 작업 우선순위와 축소 후보를 확정하고 기록한다(2026-11-22 사용자 결정: 핵심은 agent-base ± OCR-ACI 짝 비교와 RQ2, 일반화 확인·추가 모델·AgenticIR 재구현은 축소 후보). (근거: ExperimentSchedulePriority)
 - [x] 축소를 결정하면 바뀌는 요구사항과 충족하지 못한 범위를 proposal·spec·tasks에 기록하고 실행 행렬을 갱신한다. 2026-11-26 결정(design 7절 「실험 축소」)은 proposal·spec·design에 기록했고, 실행 행렬은 W3가 갱신했다(50180a1). (근거: ExperimentSchedulePriority)
-- [ ] W3가 인계한 본 실험 비용 추정을 사용자에게 보고하고 승인 여부를 기록한다. (근거: ExperimentBudgetEstimate)
+- [x] W3가 인계한 본 실험 비용 추정을 사용자에게 보고하고 승인 여부를 기록한다. (근거: ExperimentBudgetEstimate) — 승인 2026-11-30(design 7절)
 - [ ] ablation 단계에서 W3가 따로 추정한 ablation 비용을 사용자에게 보고하고 승인 여부를 기록한 뒤 ablation을 실행한다. (근거: ExperimentBudgetEstimate)
 - [x] 자체 루프(agent.py·run_agent.py·기존 agent YAML)를 삭제하기로 한 사용자 결정(2026-11-21)을 기록하고 W1·W2·W3의 이행 경계를 기록한다. (근거: AciLegacyMigration)
 - [x] 투고처를 정하지 않고 최종 보고의 CVPR 형식으로 대체한다는 사용자 결정(2026-11-21)을 기록하고 원고 형식의 적용 기준으로 삼는다. (근거: DeliverablePaperStructure)

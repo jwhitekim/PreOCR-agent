@@ -290,6 +290,10 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 | 실험 축소 | OpenHands·smolagents ± OCR-ACI 일반화 확인 행은 valid200(seed 0) 목록 중 50장 부분집합으로 줄이고, agent-base 핵심 행 뒤에 실행한다. 발표(12-01) 전에 끝나지 않으면 최종 보고에만 넣는다. 추가 LLM은 agent-base ± OCR-ACI 짝 행만, 게이트웨이 모델 1~2개로 하며 몇 개를 쓸지는 파일럿 비용 추정 뒤 정한다. AgenticIR 재구현은 줄이지 않는다 | 2026-11-26 |
 | 논문 3절의 에이전트 서술 | 방법론은 OCR-ACI만 소개하고, 에이전트 프레임워크와의 결합은 3절에서 한두 문장으로 둔다(8절과 같음) | 2026-11-22 |
 | 실패 분석의 열화 서술 | 악화 사례는 필터·판단 신호 이력으로 분석하고, 선택 사례에는 연구자가 사진을 보고 판단한 열화 특성을 정성 관찰로 붙인다. B-MOD에 열화 라벨이 없어 유형별 집계 수치는 내지 않는다 | 2026-11-23 |
+| 주 모델 | qwen3.8:27b, thinking 끔(`reasoning_effort.local: none`). 2026-11-26 train 파일럿(6장)에서 35b-a3b는 ACI 행 6장 모두 미제출, 27b는 3장 제출 | 2026-11-30 |
+| 27b 지각 모듈 ollama 파싱 HTTP 500 | (b) 모델 별칭. agent-base 행은 ollama 도구 호출 파서를 끈 `qwen3.8-27b-noparse`(같은 가중치, `PARSER none`)로 실행한다. agent-base는 도구 호출 형식이 아니라 JSON 텍스트로 주고받으므로 파서가 필요 없다. 처음에는 (a) 누락 채점으로 시작했으나 valid ACI 행 150장 중 127장이 오류여서 중단했고, 별칭은 train 7장에서 오류 0건이었다. OpenHands·smolagents는 도구 호출 형식을 쓰므로 원래 qwen3.8:27b를 쓴다. 이미지 전달은 9절에서 재검증했다 | 2026-11-30 |
+| AgenticIR 모델 | 원 논문 모델(DepictQA·GPT-4) 대신 VLM·LLM 모두 qwen3.8:27b로 대체해 실행하고 대체 모델로 표기한다(`stand_in: true`) | 2026-11-30 |
+| 본 실험 비용 | 승인. 게이트웨이 추가 모델 claude-haiku-5.5·gpt-5-nano 두 개 모두 실행(추정 중심 약 $3.8, 상한 약 $8, 충전 뒤 잔액 $12.76). 로컬 GPU는 순차 약 50시간을 네 갈래 병렬로 실행. Gemini는 넣지 않는다 | 2026-11-30 |
 
 ### 사용자 결정 필요
 
@@ -298,9 +302,7 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 | 항목 | 보류할 의존 작업 |
 | --- | --- |
 | ablation 방식(C−feedback·C−rollback·C−discrete·C−history) | 네 ablation 실행. 6절 표의 행 내용은 그대로 두며, 방식은 다른 구현·실험을 마친 뒤 마지막에 사용자와 토론해 정한다(2026-11-22 사용자 결정) |
-| 본 실험 비용 승인 | 본 실험 실행. 파일럿 실측으로 API 비용과 로컬 GPU 점유 시간을 추정해 보고한다 |
 | 발표 수치 확정일(사용자가 나중에 지정) | 발표 수치 확정만 보류한다. 축소는 2026-11-26에 결정했다(7절 「실험 축소」) |
-| AgenticIR 원 논문 모델을 사용할 수 없을 때 대체할지 | 대체 모델이 필요한 AgenticIR 실행·결과 해석 |
 | 발표 템플릿 수령 | 발표 최종 편집·내보내기(템플릿은 사용자가 나중에 제공) |
 
 ### 구현·검증으로 확정 가능
@@ -555,6 +557,8 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 | smolagents 1.26.0 | `run(..., images=[PIL])` 사용자 입력 첨부 | 4개 모두 성공 | 요청에 이미지 1항목, 4개 모두 신호를 맞힘 |
 | smolagents 1.26.0 | 도구 결과 이미지(PIL/AgentImage 반환) | 4개 모두 전달 실패 | `agents.py:1392-1399`가 이미지를 state에 저장하고 관찰에는 "Stored 'image.png' in memory." 문자열만 넣는다. 요청에 이미지 항목 없음 |
 | OpenHands SDK 1.63.1 | 사용자 메시지 `ImageContent`, 도구 결과 `ImageContent` | 4개 모두 성공(조건부) | 로컬 모델은 litellm 메타데이터상 비전 미지원으로 판정돼 기본 설정에서는 이미지가 빠진다. `LLM(capability_overrides={"supports_vision": True})`로 켜야 전달되며, thinking 끄기에는 `supports_reasoning_effort`·`supports_sampling_params` override도 필요하다. 게이트웨이 모델은 기본 설정으로 전달된다(gpt-5-nano는 Responses API의 `input_image`) |
+
+재검증(2026-11-30, 새 로컬 모델 별칭): `qwen3.8-27b-noparse`는 qwen3.8:27b와 같은 가중치·렌더러에 ollama 도구 호출 파서만 끈 별칭이다(`PARSER none`, 7절 「27b 지각 모듈 ollama 파싱 HTTP 500」). agent-base 51e5bad의 지각 모듈 직접 호출(A)과 에이전트 루프 전체(B, 최대 3스텝)를 같은 train 사진의 새 몽타주(966×438)와 새 확인 신호로 시험했다. 두 경로 모두 요청 원문에 이미지 1항목(b64 176,940자)이 있었고 모델이 신호를 정확히 답해 **성공**이다. B의 계획 호출에는 이미지가 없다(설계대로). 기록: `trajectories/W0/vision_check_20261130/`(커밋 제외).
 
 후속 조치: 도구 결과 이미지는 쓰지 않고 시작 메시지 첨부 + JSON 텍스트 피드백으로 정했다(2026-11-22 사용자 결정, 7절). 따라서 smolagents 도구 이미지 경로와 agent-base 계획 모듈의 이미지 미수신은 구현에 영향이 없다. OpenHands에서 로컬 모델은 `capability_overrides`의 비전 설정을 켜야 한다.
 
