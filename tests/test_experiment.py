@@ -581,11 +581,35 @@ def _w2_fake_run(calls):
     return run_fn
 
 
+RUNNER_INPUTS = {"judgment": "config/judgment/easyocr.yaml", "task": "config/runners/task_v2.md",
+                 "aci": {"instructions": "config/aci/instructions_v1.md", "config": "config/aci/default.yaml"},
+                 "frameworks": {"agent-base": {"config": "config/runners/agent_base.yaml"},
+                                "openhands": {"config": "config/runners/openhands.yaml"},
+                                "smolagents": {"config": "config/runners/smolagents.yaml"}}}
+
+
+def with_runner_inputs(path, **override):
+    """Point the manifest's input files at the repo files the W2 runner reads (absolute paths)."""
+    m = yaml.safe_load(Path(path).read_text())
+    absd = lambda d: {k: absd(v) if isinstance(v, dict) else str(REPO / v) for k, v in d.items()}
+    m.update(absd(RUNNER_INPUTS))
+    for k, v in override.items():
+        if k == "framework_config":
+            m["frameworks"]["agent-base"]["config"] = v
+        elif k in ("instructions", "aci_config"):
+            m["aci"]["instructions" if k == "instructions" else "config"] = v
+        else:
+            m[k] = v
+    Path(path).write_text(yaml.safe_dump(m))
+    return path
+
+
 def test_w2_real_config_hash_and_w3_resume_use_the_same_key(setup):
     """W2 cell_config_hash (no LLM, no OCR model) keys the records; W3 resume then skips them."""
     from preocragent.runners import run as R
 
     path, m = setup
+    path = with_runner_inputs(path)
     calls = []
     fr = ex.FunctionRunner(_w2_fake_run(calls), lambda d, **k: None, m["out"], refused=(R.ConfigHashMismatch,))
     st = ex.cmd_run(run_ns(path, only=["agentbase", "agentbase_aci"]), runners={"agent-base": fr},
@@ -631,7 +655,7 @@ def test_frameworks_without_runner_block_only_their_cells(setup):
         return "h" + condition[:3], {"task_version": 2, "instructions_version": 1}
     runner = FakeRunner()
     st = ex.cmd_run(run_ns(path), runners={"agent-base": runner}, baseline_fn=lambda ns: None,
-                    hash_of=ex.runner_hash_of(cell_hash))
+                    hash_of=ex.runner_hash_of(cell_hash, paths_of=None))
     by = {(s[0], s[1]): s[3] for s in st}
     assert by[("openhands", "qwen3.8:27b")].startswith("blocked: run settings")
     assert by[("agentbase", "qwen3.8:27b")] == "ok" and len(runner.calls) == 16
@@ -648,9 +672,72 @@ def test_frameworks_without_runner_block_only_their_cells(setup):
 
 def test_manifest_versions_must_match_runner_config(setup):
     path, m = setup
-    hash_of = ex.runner_hash_of(lambda c, mo, e: ("h", {"task_version": 3, "instructions_version": 1}))
+    hash_of = ex.runner_hash_of(lambda c, mo, e: ("h", {"task_version": 3, "instructions_version": 1}),
+                                paths_of=None)
     res = ex.run_cell(m, cell(m), refs_of(m), FakeRunner(), hash_of=hash_of)
     assert res["status"].startswith("blocked: run settings") and "task_version" in res["status"]
+
+
+@pytest.mark.parametrize("field,aci_only", [("task", False), ("framework_config", False), ("judgment", False),
+                                            ("instructions", True), ("aci_config", True)])
+def test_manifest_input_path_other_than_runner_file_is_refused(setup, tmp_path, field, aci_only):
+    """tasks 164 결함: the runner reads fixed files, so another manifest path must not be silently ignored."""
+    from preocragent.runners import run as R
+
+    path, m = setup
+    src = {"task": "config/runners/task_v2.md", "framework_config": "config/runners/agent_base.yaml",
+           "judgment": "config/judgment/easyocr.yaml", "instructions": "config/aci/instructions_v1.md",
+           "aci_config": "config/aci/default.yaml"}[field]
+    copy = tmp_path / "copy" / Path(src).name   # same name and content, another file
+    copy.parent.mkdir()
+    copy.write_bytes((REPO / src).read_bytes())
+    with_runner_inputs(path, **{field: str(copy)})
+    for dry in (True, False):
+        calls = []
+        fr = ex.FunctionRunner(_w2_fake_run(calls), lambda d, **k: None, m["out"], refused=(R.ConfigHashMismatch,))
+        st = ex.cmd_run(run_ns(path, only=["agentbase", "agentbase_aci"], dry_run=dry), runners={"agent-base": fr},
+                        baseline_fn=lambda ns: None)
+        by = {(s[0], s[1]): s[3] for s in st}
+        aci_st, plain_st = by[("agentbase_aci", "qwen3.8:27b")], by[("agentbase", "qwen3.8:27b")]
+        assert aci_st.startswith("refused: manifest input files differ") and field in aci_st and str(copy) in aci_st
+        if aci_only:  # rows without OCR-ACI do not read instructions / aci config
+            assert plain_st == ("dry-run" if dry else "ok")
+        else:
+            assert plain_st.startswith("refused: manifest input files differ")
+        assert all(c[0] == "agentbase" for c in calls) and (aci_only or not calls)
+        assert not (Path(m["out"]) / "agentbase_aci").exists()
+
+
+def test_manifest_input_paths_equal_to_runner_files_pass(setup, monkeypatch, tmp_path):
+    path, m = setup
+    with_runner_inputs(path)
+    # relative paths from the repo root (as in config/experiments/*.yaml) are the same files
+    rel = yaml.safe_load(Path(path).read_text())
+    rel.update(RUNNER_INPUTS)
+    rel_path = tmp_path / "rel.yaml"
+    rel_path.write_text(yaml.safe_dump(rel))
+    monkeypatch.chdir(REPO)
+    for p in (path, rel_path):
+        st = ex.cmd_run(run_ns(p, only=["agentbase", "agentbase_aci", "openhands"], dry_run=True),
+                        runners={}, baseline_fn=lambda ns: None)
+        assert all(s[3] == "dry-run" for s in st if s[0] != "ablations"), st
+    # the same relative paths from another working directory are other files: refused
+    monkeypatch.chdir(tmp_path)
+    st = ex.cmd_run(run_ns(rel_path, only=["agentbase"], dry_run=True), runners={}, baseline_fn=lambda ns: None)
+    assert st[0][3].startswith("refused: manifest input files differ")
+
+
+def test_runner_input_paths_are_the_files_w2_reads():
+    """runner_input_paths mirrors runners/run.py: framework config, task/instructions versions, aci config, judgment."""
+    from preocragent.runners import task as T
+
+    cfg = T.framework_config("agent-base")
+    p = ex.runner_input_paths("agent-base", True, "easyocr")
+    assert p["framework_config"] == T.FRAMEWORK_CONFIG["agent-base"]
+    assert p["task"] == T.task_prompt_path(int(cfg["task_version"]))
+    assert p["instructions"] == T.instructions_path(int(cfg["instructions_version"]))
+    assert p["aci_config"] == T.ACI_CONFIG and p["judgment"] == REPO / "config/judgment/easyocr.yaml"
+    assert set(ex.runner_input_paths("agent-base", False, "easyocr")) == {"task", "framework_config", "judgment"}
 
 
 def test_resolve_runners_connects_w2_functions(setup):

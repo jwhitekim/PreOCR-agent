@@ -18,6 +18,9 @@ out: trajectories/W3/runs
 report_out: trajectories/W3/report
 
 # Inputs of config_hash (design 9). Versions are file names; bump them when the text changes.
+# Must be the files the runner reads: config/runners/<framework>.yaml, the task/instructions
+# versions named there, config/aci/default.yaml, config/judgment/<engine>.yaml. `experiment run`
+# (also --dry-run) refuses a cell whose manifest path differs (paths relative to the repo root).
 judgment: config/judgment/easyocr.yaml
 task: config/runners/task_v2.md
 aci:

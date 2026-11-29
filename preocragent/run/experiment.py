@@ -369,17 +369,62 @@ def default_hash_of(version_of: Callable[[str], str] = None, engine_settings_of=
     return f
 
 
-def runner_hash_of(cell_hash: Callable | None = None) -> HashOf:
+class ManifestMismatch(ValueError):
+    """The manifest names input files the runner does not read (the cell is refused)."""
+
+
+def runner_input_paths(framework: str, aci: bool, engine: str) -> dict[str, Path]:
+    """Files W2 `run_photo` / `cell_config_hash` actually read for one cell.
+
+    The runner ignores the manifest paths: it reads `config/runners/<framework>.yaml`,
+    the task and instructions files of the versions named there, `config/aci/default.yaml`
+    and `config/judgment/<engine>.yaml` (runners/run.py, runners/task.py). Keys match
+    `_task_paths`. Raises FileNotFoundError when the framework config is missing.
+    """
+    from ..runners import task as T
+
+    cfg = T.framework_config(framework)
+    p = {"task": T.task_prompt_path(int(cfg["task_version"])),
+         "framework_config": T.FRAMEWORK_CONFIG[framework],
+         "judgment": T.REPO / f"config/judgment/{engine}.yaml"}  # same expression as runners/run.py
+    if aci:
+        p.update(instructions=T.instructions_path(int(cfg["instructions_version"])), aci_config=T.ACI_CONFIG)
+    return p
+
+
+def check_manifest_paths(manifest: dict, cell: "Cell",
+                         paths_of: Callable[[str, bool, str], dict] = runner_input_paths) -> None:
+    """Refuse a cell whose manifest input files are not the files the runner reads.
+
+    Compares resolved paths (manifest paths are relative to the working directory) for
+    task, instructions and aci config (+ OCR-ACI rows), judgment and framework config.
+    A different path is refused even when the content happens to be equal: the record
+    and its config_hash must describe the files named in the manifest.
+    """
+    want = paths_of(cell.framework, cell.aci, cell.engine)
+    have = _task_paths(manifest, cell)
+    bad = [f"{k}: manifest {have.get(k)} but runner reads {Path(v).resolve()}"
+           for k, v in want.items() if have.get(k) is None or Path(have[k]).resolve() != Path(v).resolve()]
+    if bad:
+        raise ManifestMismatch("; ".join(bad))
+
+
+def runner_hash_of(cell_hash: Callable | None = None,
+                   paths_of: Callable[[str, bool, str], dict] | None = runner_input_paths) -> HashOf:
     """config_hash from W2's `cell_config_hash(condition, model, engine)`.
 
-    Also checks that the manifest's task/instructions files are the versions the runner
-    config uses, so the manifest cannot describe a different run than the one recorded.
-    Raises FileNotFoundError when the framework config does not exist yet (cell blocked).
+    First checks that every manifest input path (task, instructions, aci config, judgment,
+    framework config) is the file the runner reads (`paths_of`, None = skip; tests with a
+    fake `cell_hash` only), then that the task/instructions versions agree, so the manifest
+    cannot describe a different run than the one recorded. Raises ManifestMismatch on a
+    difference and FileNotFoundError when the framework config does not exist yet (cell blocked).
     """
     if cell_hash is None:
         from ..runners.run import cell_config_hash as cell_hash
 
     def f(manifest: dict, cell: "Cell") -> tuple[str, dict]:
+        if paths_of is not None:
+            check_manifest_paths(manifest, cell, paths_of)
         h, inputs = cell_hash(cell.condition, cell.model_id, cell.engine)
         want = {"task_version": Path(manifest["task"]).stem}
         if cell.aci:
@@ -473,6 +518,8 @@ def run_cell(manifest: dict, cell: Cell, refs: dict[str, list[bmod.Line]], runne
     hash_of = hash_of or default_hash_of(version_of, engine_settings_of)
     try:
         h, inputs = hash_of(manifest, cell)
+    except ManifestMismatch as e:  # never run what the manifest does not describe (dry-run too)
+        return {"status": f"refused: manifest input files differ from the files the runner reads ({e})"}
     except (FileNotFoundError, KeyError, ValueError, subprocess.CalledProcessError) as e:
         return {"status": f"blocked: run settings not available ({type(e).__name__}: {e})"}
     tasks, actions = [], Counter()
