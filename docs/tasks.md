@@ -122,7 +122,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] W1: 기본 구성 구현 때 피드백·가드레일·파라미터 단계·이력 요약을 설정으로 켜고 끌 수 있게 만들어 둔다. 기본 구성의 완료 조건에 포함한다. (근거: AciComponentToggles)
 - [ ] W1(ablation 단계, 방식 토론 뒤): agent-base 에이전트 + OCR-ACI 대상 네 ACI ablation을 구현·검증하고 자유 파라미터·검사 완화 세부를 train 검증에서 고정한 뒤 제거 요소 외 동작이 동일한지 확인·인계한다. 기본 구성의 완료 조건이 아니다. (근거: ExperimentAblations)
 - [x] W1: 상태·rollback 이관을 검증한 뒤 agent.py·기존 agent YAML·자체 루프 테스트를 삭제하고 참조를 정리한다. (근거: AciLegacyMigration)
-- [ ] W2: run_agent.py를 삭제하고 모델 백엔드를 이행하며 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration)
+- [x] W2: run_agent.py를 삭제하고 모델 백엔드를 이행하며 W3에 CLI·dispatch 연결용 실행 API를 인계한다. (근거: AciLegacyMigration) — run_agent.py 삭제 8209da3. 모델 호출은 세 프레임워크 실행기가 직접 하며 `preocragent/agent/models.py`를 참조하는 코드는 없다. W3는 `runners.run`의 `run_photo`·`regrade_photo`·`cell_config_hash`를 `experiment.resolve_runners`로 연결했다(2026-11-29 확인).
 
 - [x] W2: 확정한 OpenHands 의존성·설치/마운트 방식과 새 패키지 탐색을 정리하고 + OCR-ACI 조건에서 도구를 import할 수 있으며 ACI 없는 조건에는 없는지 확인한다. (근거: AciOpenHandsSpecialization)
 - [x] W2: agent-base를 패키지 의존성으로 설치해 제안 에이전트와 agent-base 에이전트의 ACI 없는 조건·+ OCR-ACI 조건을 구성하고, 같은 LLM·최대 턴·과제문에서 OCR-ACI 패키지만 다르며 agent-base 코드를 복사하지 않았는지 확인한다. (근거: AgentBasePackageDependency)
