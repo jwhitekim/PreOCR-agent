@@ -161,7 +161,7 @@ W0가 먼저 선행 검증·관련 사용자 결정·공통 API를 정리한다.
 - [x] W3: main.yaml과 experiment run을 공통 valid 200장(seed 0)·1회 실행·EasyOCR 주 비교표(AgenticIR 재구현·agent-base·OpenHands·smolagents 포함)·여러 LLM의 행렬로 개편하고 네 ablation은 같은 구조로 표현하되 실행은 ablation 단계에서 하며, 기록 식별자로 재개를 판정한다. (근거: ExperimentManifestMigration)
 - [x] W3: report·failures·rq2를 새 기록으로 개편하고 턴·캐시 토큰·제출 완료율·paired 검정·실패 과제 누락을 집계한다. 기존 `spearman`은 동점을 인덱스 순서로 깨뜨려 동점인 신호에도 임의의 상관값을 내므로 평균 순위로 고치고 동점 테스트를 추가하며, 보고서의 `(subset)` = preliminary 문구는 200장 본 실험에 붙지 않게 고친다. (근거: ExperimentAnalysisMigration)
 - [x] W3: 실험 단위 테스트를 실행·보완하여 공통 사진 ID·실행 간 출력 격리·실패 포함 집계·서로 다른 설정의 재사용 차단을 검증한다. (근거: ExperimentManifestMigration)
-- [ ] W2·W3: W1·W2 통합 후 train 사진으로 agent-base ± OCR-ACI(핵심 경로)를 먼저, 이어서 OpenHands·smolagents ± OCR-ACI를 실제 실행해 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)
+- [x] W2·W3: W1·W2 통합 후 train 사진으로 agent-base ± OCR-ACI(핵심 경로)를 먼저, 이어서 OpenHands·smolagents ± OCR-ACI를 실제 실행해 정답 격리·제출/미제출·한도 초과·공통 OCR·비용 기록·보고서 생성까지 점검한 뒤 전체 회귀를 실행한다. (근거: ExperimentIntegrationVerification)
 
 ## 7. deliverables
 
