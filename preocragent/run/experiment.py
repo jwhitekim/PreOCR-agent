@@ -270,6 +270,9 @@ def hash_inputs(manifest: dict, cell: Cell, version_of: Callable[[str], str] = f
             raise FileNotFoundError(inst)
         d["instructions_version"] = inst.stem
         d["aci_config"] = Path(manifest["aci"]["config"]).read_text("utf-8")
+    # every row's montage uses montage.max_lines, so it enters rows without ACI too
+    aci_cfg = yaml.safe_load(Path(manifest["aci"]["config"]).read_text("utf-8")) or {}
+    d["montage_max_lines"] = int((aci_cfg.get("montage") or {}).get("max_lines", 6))
     if cell.components is not None:
         d["components"] = cell.components
     return d

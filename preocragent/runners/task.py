@@ -156,12 +156,20 @@ def framework_version(framework: str) -> str:
     return out.stdout.strip()
 
 
+def montage_lines() -> int:
+    """`montage.max_lines` of the ACI config: every row's start-message montage uses it."""
+    if ACI_CONFIG.exists():
+        return int((load_yaml(ACI_CONFIG).get("montage") or {}).get("max_lines", 6))
+    return 6
+
+
 def config_inputs(*, condition: str, model: str, engine_settings: dict, task_version: int,
                   instructions_version: int | None, signals_path: Path, temperature: float) -> dict:
     """The inputs of design 9 「실행 구분과 재개」 config_hash, one key each.
 
     Rows without OCR-ACI keep `instructions_version` and `aci_config` as null
-    (the key set is the same for every condition).
+    (the key set is the same for every condition). `montage_max_lines` enters every
+    row: rows without OCR-ACI also get the montage, so it changes their input too.
     """
     framework, aci = condition_info(condition)
     return {
@@ -171,6 +179,7 @@ def config_inputs(*, condition: str, model: str, engine_settings: dict, task_ver
         "framework_version": framework_version(framework),
         "framework_config": FRAMEWORK_CONFIG[framework].read_text("utf-8"),
         "aci_config": ACI_CONFIG.read_text("utf-8") if aci else None,
+        "montage_max_lines": montage_lines(),
         "signals_md5": _md5(signals_path),
         "engine_settings": engine_settings,
         "model": model,

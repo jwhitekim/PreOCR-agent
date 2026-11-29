@@ -607,7 +607,7 @@ def test_e2e_aci_submitted_with_real_server(data_root, tmp_path):
 # --- config_hash: one definition, per cell (design 9 실행 구분과 재개) -------------------
 
 HASH_KEYS = {"task_version", "instructions_version", "framework", "framework_version", "framework_config",
-             "aci_config", "signals_md5", "engine_settings", "model", "temperature"}
+             "aci_config", "montage_max_lines", "signals_md5", "engine_settings", "model", "temperature"}
 
 
 def test_cell_config_hash_is_per_cell_and_used_by_run_photo():
@@ -623,6 +623,18 @@ def test_cell_config_hash_is_per_cell_and_used_by_run_photo():
     # photo and rep do not enter the hash
     assert R.make_key("agentbase_aci", "qwen3.8:27b", "easyocr", 0, "p1")["config_hash"] == h1
     assert R.make_key("agentbase_aci", "qwen3.8:27b", "easyocr", 3, "p2")["config_hash"] == h1
+
+
+def test_montage_max_lines_enters_the_hash_of_rows_without_aci(tmp_path, monkeypatch):
+    """Rows without OCR-ACI also read montage.max_lines, so it must change their config_hash."""
+    h0, inp0 = R.cell_config_hash("agentbase", "qwen3.8:27b", "easyocr")
+    assert inp0["montage_max_lines"] == T.montage_lines()
+    cfg = tmp_path / "aci.yaml"
+    cfg.write_text(T.ACI_CONFIG.read_text().replace("max_lines: 6", "max_lines: 3"))
+    monkeypatch.setattr(T, "ACI_CONFIG", cfg)
+    h1, inp1 = R.cell_config_hash("agentbase", "qwen3.8:27b", "easyocr")
+    assert inp1["montage_max_lines"] == 3 and inp1["aci_config"] is None and h1 != h0
+    assert R._montage_lines() == 3
 
 
 def test_hashed_engine_settings_equal_the_real_grading_engine():

@@ -205,6 +205,11 @@ def test_config_hash_tracks_every_design9_input(setup, tmp_path):
     # the ACI config and instructions do not enter rows without ACI
     plain = ex.hash_inputs(m, cell(m, "agentbase"), versions, engine_settings)
     assert "aci_config" not in plain and "instructions_version" not in plain and plain["temperature"] == 0.0
+    # but montage.max_lines does: rows without ACI get the montage too
+    Path(m["aci"]["config"]).write_text("budget: 5\nmontage: {max_lines: 3}\n")
+    assert ex.hash_inputs(m, cell(m, "agentbase"), versions, engine_settings)["montage_max_lines"] == 3
+    assert plain["montage_max_lines"] == 6
+    Path(m["aci"]["config"]).write_text("budget: 5\n")
     Path(m["judgment"]).write_text("score: {weight: 1}\n")
     assert ex.config_hash(ex.hash_inputs(m, c, versions, engine_settings)) != h2
 

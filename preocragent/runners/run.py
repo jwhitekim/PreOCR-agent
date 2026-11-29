@@ -65,9 +65,7 @@ def _read_json(path: Path) -> dict | None:
 
 
 def _montage_lines() -> int:
-    if T.ACI_CONFIG.exists():
-        return int((T.load_yaml(T.ACI_CONFIG).get("montage") or {}).get("max_lines", 6))
-    return 6
+    return T.montage_lines()
 
 
 def resume_action(photo_dir: Path, key: dict) -> str:
