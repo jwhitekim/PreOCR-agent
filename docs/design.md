@@ -10,7 +10,7 @@
 | --- | --- |
 | `preocragent/environment/` | 평가 데이터(`bmod.py`)와 고정 OCR 엔진(`engines.py`) |
 | `preocragent/tools/` | 필터 도구 모음과 계획 실행기(`filters.py`) |
-| `preocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`), 에이전트 루프(`agent.py`, 삭제 예정) |
+| `preocragent/agent/` | 판단 신호(`signals.py`), VLM 백엔드(`models.py`, 현재 사용처 없음). 자체 루프 `agent.py`는 삭제했다(tasks 124) |
 | `preocragent/baselines/` | 비교군: 무처리·고정 계획(`base.py`), 고정 파이프라인(`fixed.py`), Bui 등(`bui.py`), DocRes(`docres.py`), Oracle(`oracle.py`) |
 | `preocragent/run/` | CLI(`evaluate.py`: prepare/run/score), 보정(`calibrate.py`), 비교군 보정·실행(`run_baseline.py`), 지표(`metrics.py`) |
 | `config/` | 에이전트 설정(`agent/default.yaml`·`image_only.yaml`·`no_reflection.yaml`, 모두 삭제 예정), 엔진별 판단 신호 설정(`judgment/<engine>.yaml`), 비교군 설정(`baselines/<method>_<engine>.yaml`) |
@@ -126,7 +126,7 @@ Tesseract 행은 기록으로만 남기며 실험 범위에서 제외한다(2026
 
 ### 현재 구현과 목표 실행기
 
-현재 `preocragent/agent/agent.py`는 자체 루프이며 OpenHands를 호출하지 않는다. 2026-11-21 사용자 결정에 따라 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다. `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원한다(커밋 `7a61e08`). 기존 `run_agent.py`는 삭제했고, 에이전트 실행은 `preocragent/runners/`가 맡는다.
+자체 루프 `preocragent/agent/agent.py`와 agent YAML은 상태·복구 로직을 OCR-ACI로 옮긴 뒤 삭제했다(2026-11-21 사용자 결정, tasks 124). `models.py`는 Gemini SDK와 OpenAI 호환 게이트웨이를 지원하며(커밋 `7a61e08`) 현재 사용처는 없다. 기존 `run_agent.py`는 삭제했고, 에이전트 실행은 `preocragent/runners/`가 맡는다.
 
 2026-11-22 사용자 결정에 따라 제안 에이전트는 agent-base 에이전트 + OCR-ACI이다. agent-base(`/home/prml/workspace/agent-base`)는 지각·계획·행동·피드백·메모리 5개 모듈의 프레임워크이며, PreOCR-agent는 이를 의존성으로 설치해 쓰고 코드는 복사하지 않는다. 비교는 agent-base 에이전트 ± OCR-ACI와 OpenHands·smolagents 각각의 ± OCR-ACI로 하며, OpenHands·smolagents 짝 행은 같은 ACI의 일반화 확인 행이다(2026-11-22 사용자 결정). LLM은 7절에서 정한 로컬 주 모델과 게이트웨이 추가 모델 2개를 쓴다. 이전 DDI 저장소는 OpenHands 0.62.0을 고정했으나, 이번에는 W0에서 검증한 openhands-sdk 1.63.1과 smolagents 1.26.0을 쓴다(9절). 버전을 바꾸면 이미지 전달을 다시 검증한다. 주 모델은 로컬 ollama(`http://127.0.0.1:11434/v1`)로, 추가 모델 2개만 OpenAI 호환 게이트웨이로 호출하며, 기존 백엔드 지원을 새 프레임워크 연동 완료로 보지 않는다.
 
@@ -136,9 +136,9 @@ Tesseract 행은 기록으로만 남기며 실험 범위에서 제외한다(2026
 | 범용 에이전트(ACI 없음) | OpenHands, smolagents, agent-base 각각에 해당 사진의 줄 이미지·OpenCV·OCR 엔진 제공. OCR-ACI 코드·지침과 기존 필터 모음 코드는 포함하지 않음 |
 | 범용 에이전트 + OCR-ACI | 각 프레임워크의 공통 기반에 OCR-ACI 도구 패키지·지침·필요한 전문 실행 환경만 추가. agent-base + OCR-ACI가 제안 에이전트, OpenHands·smolagents + OCR-ACI는 같은 ACI의 일반화 확인 행 |
 
-각 프레임워크의 짝 행은 같은 LLM·프레임워크 버전, temperature 0, 같은 최대 턴, 웹 브라우징·MCP 끔, 같은 과제문을 쓴다. + OCR-ACI 행에만 도구 패키지·지침을 추가한다. 최대 턴·시간 제한·과제문은 미정, 구현 시 확정하며 이전 연구의 30턴을 옮기지 않는다. ACI 없는 범용 에이전트에는 기존 필터 모음 코드를 제공하지 않는다(2026-11-21 사용자 결정). 원시 실행 재료와 전용 ACI의 경계는 위 행 정의로 기록한다.
+각 프레임워크의 짝 행은 같은 LLM·프레임워크 버전, temperature 0, 같은 최대 턴, 웹 브라우징·MCP 끔, 같은 과제문을 쓴다. + OCR-ACI 행에만 도구 패키지·지침을 추가한다. 최대 턴은 20, 시간 제한은 1200 s로 세 프레임워크에 공통이다(2026-11-29 train 확인: 32k 문맥에서 ACI 없는 행이 16~20턴에 25k~32.6k 토큰). 이전 연구의 30턴은 옮기지 않았다. 과제문은 v2, 지침은 v1로 고정했다(sha256은 `trajectories/W2/phase3/prompt_versions.json`). ACI 없는 범용 에이전트에는 기존 필터 모음 코드를 제공하지 않는다(2026-11-21 사용자 결정). 원시 실행 재료와 전용 ACI의 경계는 위 행 정의로 기록한다.
 
-OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 OpenHands·smolagents·agent-base에서 같은 도구 동작·판단 규칙으로 쓴다. 지침 전달 방식(OpenHands microagent, smolagents 시스템 프롬프트/도구 설명)은 미정, 구현 시 확정한다. 버전(openhands-sdk 1.63.1, smolagents 1.26.0)과 시작 메시지 이미지 전달 경로는 W0에서 확정했다(9절). 격리는 9절 「격리 실행」(프레임워크 프로세스 전체를 `bwrap`으로 실행)으로 정했다. smolagents의 코드 실행기 종류·최대 스텝은 미정, 구현 시 확정한다. 버전을 바꾸면 이미지 전달을 다시 검증한다.
+OCR-ACI 도구 패키지·지침은 특정 프레임워크에 묶지 않고 OpenHands·smolagents·agent-base에서 같은 도구 동작·판단 규칙으로 쓴다. 지침 전달 방식(OpenHands microagent, smolagents 시스템 프롬프트/도구 설명)은 미정, 구현 시 확정한다. 버전(openhands-sdk 1.63.1, smolagents 1.26.0)과 시작 메시지 이미지 전달 경로는 W0에서 확정했다(9절). 격리는 9절 「격리 실행」(프레임워크 프로세스 전체를 `bwrap`으로 실행)으로 정했다. smolagents의 최대 스텝은 20이다(위 공통 한도). 코드 실행기 종류는 미정, 구현 시 확정한다. 버전을 바꾸면 이미지 전달을 다시 검증한다.
 
 ### 도구 인터페이스와 내부 상태
 
@@ -307,8 +307,8 @@ ACI 없는 agent-base 에이전트의 실패 유형은 본 실험 전에 train �
 
 기술값은 미정, 구현 시 확정한다. 논문·발표 관련 값은 미정, 작성 시 확정한다. 결과에 영향이 있는 값은 train 검증 파일럿에서 정하고 테스트 전에 고정한다.
 
-- OpenHands 최대 턴·시간 제한·공통 과제문. 버전과 모델별 비전 전달 설정은 W0에서 확정했다(9절).
-- smolagents 코드 실행기 종류·최대 스텝, 세 프레임워크의 지침 전달 방식. 격리 방식은 9절에서 정했다. 버전과 images 인자 전달은 W0에서 확정했다(9절).
+- OpenHands 최대 턴·시간 제한·공통 과제문은 확정했다(4절, 2026-11-29). 버전과 모델별 비전 전달 설정은 W0에서 확정했다(9절).
+- smolagents 코드 실행기 종류, 세 프레임워크의 지침 전달 방식. 최대 스텝은 20으로 확정했다(4절). 격리 방식은 9절에서 정했다. 버전과 images 인자 전달은 W0에서 확정했다(9절).
 - AgenticIR의 원 논문 LLM·VLM 버전·도구 가중치·설정과 줄 이미지 입력 처리. 모델 대체는 사용자 결정 후 반영.
 - C−discrete 범위·검사 완화, 파일럿 규모·분류, paired 검정 방법, 턴·캐시 토큰·시간·OCR 비용 집계.
 - 원칙 이름·개수와 구체 확정 일정은 미정, 파일럿 관찰 후 작성 시 확정한다.
@@ -400,7 +400,7 @@ W0가 2026-11-23에 아래 공통 경계를 확정했다(리더 결정). W1·W2�
 프레임워크별 연결:
 - agent-base: `perception=PerceptionModule(llm=llm)`을 넘기고, 실행기의 Environment는 첫 관찰(`observe(1)`, agent-base 루프는 `step`을 1부터 센다)에만 몽타주를 `Observation.images`로 내고 이후에는 이미지 없이 낸다. 성공한 도구 출력은 계획 입력에 단기 메모리로 200자까지만 들어가므로(`memory.py:25`), 직전 도구 출력 전체(성공·실패 모두, 실패 출력은 agent-base가 따로 1500자로 잘라 넣는다)를 `FeedbackItem(passed=True, actual=출력)`으로 내는 provider를 붙이고 `FieldMask(show_passed=True)`, `feedback_every_step=True`로 둔다. 짝 행(ACI 없음)에도 같은 provider를 둔다. `AgentConfig.log_dir`는 `<photo_dir>/agent_log/`다. `success`는 제출 판정에 쓰지 않는다.
 - smolagents: `agent.run(task, images=[PIL.Image])`로 몽타주를 첫 실행에만 넘긴다.
-- OpenHands: 첫 사용자 `Message`에 `ImageContent`로 넣는다. 로컬 모델은 `capability_overrides`의 비전·reasoning·sampling 설정을 켠다(아래 W0 결과).
+- OpenHands: 첫 사용자 `Message`에 `ImageContent`로 넣는다. 로컬 모델은 `capability_overrides`의 비전·reasoning·sampling 설정을 켠다(아래 W0 결과). 도구 결과의 이미지(`file_editor view`)는 요청 경계에서 텍스트 자리표시로 바꾸므로(`tool_result_images: drop`) 몽타주는 첫 사용자 메시지에만 남는다.
 
 채점 OCR은 실행기 프로세스의 엔진 인스턴스 하나로 모든 조건에 같게 한다(C3). ACI 서버의 OCR은 판단 신호 계산용이며 채점에 쓰지 않는다. 두 인스턴스는 같은 `make_engine("easyocr")` 설정을 쓰고, 그 설정값을 기록에 남긴다.
 
@@ -492,7 +492,7 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 
 - 제출 방법은 각 행의 과제문·지침에 적는다. 짝 행의 과제문은 같고, 제출 방법 문단만 행에 맞게 다르다. 이 차이는 + OCR-ACI 묶음에 포함된다.
 - ACI 없는 행에서 `SUBMIT`은 있는데 어떤 줄 PNG가 없거나 `cv2.imread`로 읽히지 않으면 그 줄만 누락이다. `SUBMIT`이 없으면 파일이 있어도 미제출이다. + OCR-ACI 행도 내부 최고 상태만 있고 `submit()`이 없으면 미제출이다.
-- ACI 없는 행의 제출 이미지는 원본 줄 이미지에서 만든 전처리 결과여야 한다(과제문에 적는다). 실행기는 제출 이미지마다 원본과의 종횡비 차이와, 같은 크기로 맞춘 회색조 원본과의 정규화 상호상관을 기록한다. 종횡비가 5% 넘게 다르거나 상관이 0.2 미만이면 `suspect`로 표시해 채점은 하되 보고서에서 따로 세고 리더가 사례를 직접 확인한다. 글자를 새로 그려 넣은 이미지(전사 우회)를 찾기 위한 장치이며, 기준값은 train 파일럿에서 조정한다.
+- ACI 없는 행의 제출 이미지는 원본 줄 이미지에서 만든 전처리 결과여야 한다(과제문에 적는다). 실행기는 제출 이미지마다 원본과의 종횡비 차이와, 같은 크기로 맞춘 회색조 원본과의 정규화 상호상관을 기록한다. 종횡비가 5% 넘게 다르거나 상관의 절댓값이 0.2 미만이면 `suspect`로 표시해 채점은 하되 보고서에서 따로 세고 리더가 사례를 직접 확인한다. 극성을 반전한 이진화(음의 상관)는 정상 전처리로 본다. 기준값은 train 파일럿으로 정했다(2026-11-29). 빈 이미지·노이즈 이미지를 잡는 장치이며, 같은 크기로 글자를 다시 그려 넣은 이미지(전사 우회)는 이 검사만으로 잡지 못한다.
 - 누락 줄은 빈 예측으로 삭제 오류 채점한다(C6). 에이전트의 종료 표시(agent-base의 `success` 등)는 제출 판정에 쓰지 않는다.
 
 | `status` | 뜻 | 채점 |
@@ -531,6 +531,7 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 - 출력 경로(`<photo_dir>`)는 `trajectories/W3/runs/<condition>/<model_slug>/<engine>/r<rep>/<photo_id>/`이다. `condition`은 `agentbase`, `agentbase_aci`, `openhands`, `openhands_aci`, `smolagents`, `smolagents_aci`이고, ablation 조건 이름은 ablation 단계에서 더한다. `model_slug`는 모델 ID의 `/`·`:`를 `-`로 바꾼 값이다.
 - `config_hash`는 정렬한 JSON `{과제문 버전, 지침 버전(ACI 행), 프레임워크 이름·버전(agent-base 커밋 SHA 또는 패키지 버전), 프레임워크 설정 파일 내용, ACI 설정 파일 내용(ACI 행), 몽타주 줄 수(ACI 설정의 `montage.max_lines`, 모든 행), 판단 신호 설정 파일 md5, 엔진 설정, 모델 ID, temperature}`의 sha256 앞 12자다. 프레임워크 버전이 바뀌면 해시가 달라져 이전 결과를 재사용하지 않는다.
 - 재개 키는 `key`의 여섯 값이다. 같은 경로에 키가 모두 같은 `record.json`이 있을 때, `status`가 `error`가 아니고 `lines.jsonl`도 있으면 완료로 보고 건너뛴다. `status`가 `error`이면 `run_attempts`(같은 키의 실행 횟수)가 3 미만일 때만 다시 실행하고, 3이면 최종 오류로 두고 건너뛴다. `lines.jsonl`이 없는 비오류 기록은 채점만 다시 한다(제출물이 남아 있으면 에이전트를 다시 돌리지 않는다). 경로는 같은데 `config_hash`가 다르면 덮어쓰지 않고 실행을 거부한다. 설정이 바뀌면 `rep`나 출력 루트를 새로 정해 다시 돌린다.
+- 실험 manifest의 과제문·지침·ACI 설정·판단 신호·프레임워크 설정 경로는 실행기가 읽는 파일(`config/runners/<framework>.yaml`과 그 안의 버전, `config/aci/default.yaml`, `config/judgment/<engine>.yaml`)과 같아야 한다. 다르면 `experiment run`(dry-run 포함)이 그 셀을 거부한다. 다른 설정으로 돌리려면 실행기 설정 파일과 버전을 바꾼다(새 `config_hash`).
 - 집계(W3)의 기준 줄 목록은 `load_split('data/b-mod', 'valid')`에서 공통 목록 사진의 모든 줄(`line_id`·난이도·정답)이다. 평가 쪽 코드이므로 정답을 읽어도 된다(C4는 에이전트 실행 환경을 제한한다). 예측은 각 사진의 `lines.jsonl`에서 읽고, 기록이 없는 사진과 빠진 줄은 `score_corpus`에 빈 예측으로 넘겨 누락으로 센다. 제출 완료율 분모는 그 행이 실행하는 목록의 사진 수다. OpenHands·smolagents ± OCR-ACI는 `config/experiments/valid50_seed0.txt`(`select_photos(valid, 50, seed 0)`, valid200의 부분집합)만 실행하고, 이 행의 채점·제출 완료율 분모·paired 비교는 이 50장 기준이다(2026-11-26).
 - 비교군(W4)은 같은 공통 목록으로 `run_baseline`을 실행해(`baseline run --method <method> --engine easyocr --split valid --max-photos 200 --seed 0 --out trajectories/W4/runs/<method>/easyocr`) `trajectories/W4/runs/<method>/<engine>/`에 기존 형식(`lines.jsonl`·`metrics.json`·`predictions.txt`)으로 쓴다. `method`는 `none`, `fixed`, `bui`, `docres`, `agenticir`, `oracle`이다. W3는 이 경로를 같은 이름의 조건으로 읽고 모델 칸은 `−`로 둔다. AgenticIR은 `meta.describe.vlm/llm.stand_in`이 모두 false일 때만 원 논문 설정으로, 대체 모델이면 그 모델 이름과 대체 표시로 적는다. 비교군이 실패한 사진은 `lines.jsonl`에서 빠지고 `meta.failed_photos`에 남는다. W3는 그 사진의 모든 줄을 누락(빈 예측)으로 채점하고 행을 부분집합으로 보지 않으며, 출력 완료율은 agent 행의 제출 완료율과 다른 키(`completion_rate`)로 보고한다. `lines.jsonl` 사진과 실패 사진의 합이 목록과 같으면 같은 출력 경로로 다시 실행해 실패 사진만 재시도한다. 무처리(`none`)는 실패 분석의 기준이고, `oracle`은 주 비교표가 아니라 별도 상한으로 보고한다.
 
@@ -559,6 +560,6 @@ ablation 조건별 세부 조정은 방식 토론 뒤에 정한다(6절). 기본
 
 확정 후 W1은 도구 구현, W2는 런타임·실행기, W3는 실험 집계에서 이 경계를 사용한다. 수정이 필요하면 의존 작업을 멈추고 W0에 사유·관측 출력·영향을 보고한 뒤 경계를 갱신한다. 출력 스키마 불일치를 임의 보정하거나 사용자 결정을 추측하지 않는다. 공유 docs 편집과 파일 소유권 이관은 W0 한 명이 맡는다.
 
-기존 자체 루프(`agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제한다(2026-11-21 사용자 결정). 삭제 시 CLI·실험 dispatch·YAML·테스트 참조를 함께 정리하며, 자체 루프 결과는 agent-base·OpenHands·smolagents 결과와 합치지 않는다.
+기존 자체 루프(`agent.py`, `run_agent.py`, 기존 agent YAML)는 상태·복구 로직을 새 OCR-ACI로 옮긴 뒤 삭제했다(2026-11-21 사용자 결정, tasks 124). 삭제 시 CLI·실험 dispatch·YAML·테스트 참조를 함께 정리하며, 자체 루프 결과는 agent-base·OpenHands·smolagents 결과와 합치지 않는다.
 
 현재 `experiment`의 완료 판정은 출력 `metrics.json`의 존재이며, 모델·조건·설정이 다른 실행의 재사용을 판별하지 않는다. W3 개편에서 공통 사진 목록과 식별자로 재개를 검증하고 실패 과제도 누락 채점·비용·제출 완료율에 남긴다. `metrics.py:1`의 B-MOD 평가 절차 준수 표현과 `evaluate.py:13`의 공식 제출 형식 표현은 정정 대상이다. 지표 계산은 contract C6, 파일 표현은 `filename transcription per line`으로 설명한다.

@@ -88,7 +88,7 @@ SWE-agent의 행동·피드백·가드레일·이력 관리 관점을 OCR에 적
 
 합성 열화 세트를 뺀 평가 도구, 필터 도구 모음, 판단 신호와 보정 절차, 기존 자체 루프 VLM 에이전트, 비교군(무처리·고정 파이프라인·Bui 등·DocRes·Oracle), 실험 실행·분석 도구가 구현되어 있다. v0.2에는 실제 Gemini 호출과 DocRes 추론을 미실행으로 기록했다. 현재 `trajectories/trial_agent_easyocr*/metrics.json`에는 게이트웨이 경유 Gemini의 train 예비 실행 기록이 있다. 이는 자체 루프 실행이며 ACI 없는 agent-base 에이전트의 관찰이 아니다. DocRes의 본 실험 추론과 본 실험은 아직 수행 전이다. 합성 열화 세트는 만들지 않는다(2026-11-21 사용자 결정).
 
-`preocragent/agent/agent.py`의 자체 루프는 범용 에이전트 연동으로 대체한 뒤 삭제한다(2026-11-21 사용자 결정). OCR-ACI는 아직 구현 전이다. 기존 구현을 새 ACI 요구사항의 완료로 보지 않는다. 항목별 상태는 [tasks.md](tasks.md)에서 관리한다.
+`preocragent/agent/agent.py`의 자체 루프는 범용 에이전트 연동으로 대체한 뒤 삭제했다(2026-11-21 사용자 결정). 기존 구현을 새 ACI 요구사항의 완료로 보지 않는다. 항목별 상태는 [tasks.md](tasks.md)에서 관리한다.
 
 valid easy 일부 255줄에 전처리를 적용하지 않은 예비 결과는 다음과 같다.
 
